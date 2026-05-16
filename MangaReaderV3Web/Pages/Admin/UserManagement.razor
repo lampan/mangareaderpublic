@@ -1,0 +1,484 @@
+@page "/admin/users"
+@using MangaReaderV3Web.Generated
+@using MangaReaderV3Web.Pages.Admin.Dialogs
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager NavigationManager
+
+<PageTitle>User Management</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex justify-space-between align-center mb-4">
+        <MudText Typo="Typo.h3">User Management</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.PersonAdd"
+                   OnClick="OpenCreateUserDialog"
+                   data-testid="create-user-btn">
+            Create User
+        </MudButton>
+    </div>
+    <MudText Typo="Typo.body2" Class="mb-4">
+        Manage user accounts, roles, and view user activity.
+    </MudText>
+
+    <!-- Search and Filter Bar -->
+    <MudPaper Class="pa-4 mb-4" Elevation="2">
+        <MudGrid>
+            <MudItem xs="12" sm="4">
+                <MudTextField @bind-Value="_searchTerm" Label="Search username or email"
+                              Variant="Variant.Outlined" Adornment="Adornment.Start"
+                              AdornmentIcon="@Icons.Material.Filled.Search"
+                              Immediate="true" DebounceInterval="300"
+                              OnDebounceIntervalElapsed="@(async () => await LoadUsersAsync())"
+                              data-testid="user-search-input" />
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudSelect T="string" Value="_roleFilter" Label="Role Filter"
+                           Variant="Variant.Outlined" Clearable="true"
+                           data-testid="role-filter"
+                           ValueChanged="@(async (string val) => { _roleFilter = val; await LoadUsersAsync(); })">
+                    <MudSelectItem Value="@((string?)null)">All Roles</MudSelectItem>
+                    @foreach (var role in _availableRoles)
+                    {
+                        <MudSelectItem Value="@role">@role</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudSelect T="bool?" Value="_lockedFilter" Label="Status Filter"
+                           Variant="Variant.Outlined" Clearable="true"
+                           data-testid="status-filter"
+                           ValueChanged="@(async (bool? val) => { _lockedFilter = val; await LoadUsersAsync(); })">
+                    <MudSelectItem Value="@((bool?)null)">All Status</MudSelectItem>
+                    <MudSelectItem Value="@((bool?)false)">Active</MudSelectItem>
+                    <MudSelectItem Value="@((bool?)true)">Locked</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="2">
+                <MudCheckBox T="bool" Value="_includeDeleted" Label="Show Deleted"
+                             Color="Color.Primary"
+                             data-testid="show-deleted-checkbox"
+                             ValueChanged="@(async (bool val) => { _includeDeleted = val; await LoadUsersAsync(); })" />
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    <!-- Users Table -->
+    <MudPaper Class="pa-4" Elevation="2">
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else if (_users.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info">No users found matching your criteria.</MudAlert>
+        }
+        else
+        {
+            <MudTable Items="@_users" Hover="true" Dense="true" Striped="true"
+                      data-testid="users-table">
+                <HeaderContent>
+                    <MudTh>Username</MudTh>
+                    <MudTh>Email</MudTh>
+                    <MudTh>Roles</MudTh>
+                    <MudTh>Status</MudTh>
+                    <MudTh>Activity</MudTh>
+                    <MudTh>Actions</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Username">
+                        <div class="d-flex align-center gap-2">
+                            <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
+                            @context.Username
+                            @if (context.IsDeleted)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Dark">Deleted</MudChip>
+                            }
+                        </div>
+                    </MudTd>
+                    <MudTd DataLabel="Email">@context.Email</MudTd>
+                    <MudTd DataLabel="Roles">
+                        @foreach (var role in context.Roles)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="@GetRoleColor(role)" Class="mr-1">@role</MudChip>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="Status">
+                        @if (context.IsLockedOut)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Lock">Locked</MudChip>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Success" Icon="@Icons.Material.Filled.CheckCircle">Active</MudChip>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="Activity">
+                        <div class="d-flex flex-column">
+                            <MudText Typo="Typo.caption">
+                                <MudIcon Icon="@Icons.Material.Filled.Favorite" Size="Size.Small" /> @context.FavoritesCount
+                                <MudIcon Icon="@Icons.Material.Filled.MenuBook" Size="Size.Small" Class="ml-2" /> @context.ReadingProgressCount
+                                <MudIcon Icon="@Icons.Material.Filled.Star" Size="Size.Small" Class="ml-2" /> @context.RatingsCount
+                            </MudText>
+                        </div>
+                    </MudTd>
+                    <MudTd DataLabel="Actions">
+                        <MudButtonGroup Size="Size.Small" Variant="Variant.Outlined">
+                            <MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Primary"
+                                           OnClick="@(() => ViewUserDetails(context.Id))"
+                                           title="View Details" data-testid="view-user-btn" />
+                            @if (!context.IsDeleted)
+                            {
+                                @if (context.IsLockedOut)
+                                {
+                                    <MudIconButton Icon="@Icons.Material.Filled.LockOpen" Color="Color.Success"
+                                                   OnClick="@(() => UnlockUserAsync(context))"
+                                                   title="Unlock User" data-testid="unlock-user-btn" />
+                                }
+                                else
+                                {
+                                    <MudIconButton Icon="@Icons.Material.Filled.Lock" Color="Color.Warning"
+                                                   OnClick="@(() => LockUserAsync(context))"
+                                                   title="Lock User" data-testid="lock-user-btn" />
+                                }
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error"
+                                               OnClick="@(() => DeleteUserAsync(context))"
+                                               title="Delete User" data-testid="delete-user-btn" />
+                            }
+                            else
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Restore" Color="Color.Info"
+                                               OnClick="@(() => RestoreUserAsync(context))"
+                                               title="Restore User" data-testid="restore-user-btn" />
+                            }
+                        </MudButtonGroup>
+                    </MudTd>
+                </RowTemplate>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new int[] { 10, 20, 50 }" />
+                </PagerContent>
+            </MudTable>
+
+            <!-- Pagination Info -->
+            <div class="d-flex justify-space-between align-center mt-4">
+                <MudText Typo="Typo.body2">
+                    Showing @((_currentPage - 1) * _pageSize + 1) to @Math.Min(_currentPage * _pageSize, _totalCount) of @_totalCount users
+                </MudText>
+                <MudPagination Count="@_totalPages" Selected="@_currentPage"
+                               SelectedChanged="@(async (int page) => await GoToPageAsync(page))"
+                               Color="Color.Primary" />
+            </div>
+        }
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private List<AdminUserDTO> _users = new();
+    private List<string> _availableRoles = new();
+    private bool _loading = true;
+
+    // Search and filter
+    private string _searchTerm = "";
+    private string? _roleFilter;
+    private bool? _lockedFilter;
+    private bool _includeDeleted;
+
+    // Pagination
+    private int _currentPage = 1;
+    private int _pageSize = 20;
+    private int _totalCount;
+    private int _totalPages;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAvailableRolesAsync();
+        await LoadUsersAsync();
+    }
+
+    private async Task LoadAvailableRolesAsync()
+    {
+        try
+        {
+            var response = await Http.GetAsync("api/admin/users/roles");
+            if (response.IsSuccessStatusCode)
+            {
+                _availableRoles = await response.Content.ReadFromJsonAsync<List<string>>() ?? new();
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading roles: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+
+        try
+        {
+            var queryParams = new List<string>
+            {
+                $"page={_currentPage}",
+                $"pageSize={_pageSize}",
+                $"includeDeleted={_includeDeleted.ToString().ToLower()}"
+            };
+
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
+                queryParams.Add($"search={Uri.EscapeDataString(_searchTerm)}");
+            if (!string.IsNullOrWhiteSpace(_roleFilter))
+                queryParams.Add($"role={Uri.EscapeDataString(_roleFilter)}");
+            if (_lockedFilter.HasValue)
+                queryParams.Add($"locked={_lockedFilter.Value.ToString().ToLower()}");
+
+            var url = $"api/admin/users?{string.Join("&", queryParams)}";
+            var response = await Http.GetAsync(url);
+
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<PagedUserResponse>();
+                if (result != null)
+                {
+                    _users = result.Users;
+                    _totalCount = result.TotalCount;
+                    _totalPages = result.TotalPages;
+                }
+            }
+            else
+            {
+                Snackbar.Add("Error loading users", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading users: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        _currentPage = page;
+        await LoadUsersAsync();
+    }
+
+    private async Task ViewUserDetails(string userId)
+    {
+        var parameters = new DialogParameters<UserDetailDialog>
+        {
+            { x => x.UserId, userId }
+        };
+
+        var options = new DialogOptions
+        {
+            MaxWidth = MaxWidth.Large,
+            FullWidth = true,
+            CloseButton = true
+        };
+
+        await DialogService.ShowAsync<UserDetailDialog>("User Details", parameters, options);
+    }
+
+    private async Task OpenCreateUserDialog()
+    {
+        var parameters = new DialogParameters<CreateUserDialog>
+        {
+            { x => x.AvailableRoles, _availableRoles.Count > 0 ? _availableRoles : new List<string> { "User" } }
+        };
+
+        var options = new DialogOptions
+        {
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true,
+            CloseButton = true
+        };
+
+        var dialog = await DialogService.ShowAsync<CreateUserDialog>("Create User", parameters, options);
+        var result = await dialog.Result;
+
+        if (result?.Canceled == false)
+        {
+            await LoadUsersAsync();
+        }
+    }
+
+    private async Task LockUserAsync(AdminUserDTO user)
+    {
+        var result = await DialogService.ShowMessageBox(
+            "Lock User Account?",
+            $"Are you sure you want to lock the account for '{user.Username}'? They will not be able to log in.",
+            yesText: "Lock",
+            noText: "Cancel");
+
+        if (result != true) return;
+
+        try
+        {
+            var response = await Http.PostAsync($"api/admin/users/{user.Id}/lock", null);
+            if (response.IsSuccessStatusCode)
+            {
+                user.IsLockedOut = true;
+                Snackbar.Add($"User '{user.Username}' locked successfully", Severity.Success);
+                StateHasChanged();
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Failed to lock user: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error locking user: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task UnlockUserAsync(AdminUserDTO user)
+    {
+        try
+        {
+            var response = await Http.PostAsync($"api/admin/users/{user.Id}/unlock", null);
+            if (response.IsSuccessStatusCode)
+            {
+                user.IsLockedOut = false;
+                user.LockoutEnd = null;
+                Snackbar.Add($"User '{user.Username}' unlocked successfully", Severity.Success);
+                StateHasChanged();
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Failed to unlock user: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error unlocking user: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task DeleteUserAsync(AdminUserDTO user)
+    {
+        var parameters = new DialogParameters<ConfirmUserActionDialog>
+        {
+            { x => x.Title, "Delete User" },
+            { x => x.Message, $"Are you sure you want to delete '{user.Username}'?" },
+            { x => x.ShowPermanentOption, true },
+            { x => x.ConfirmText, "Delete" },
+            { x => x.ConfirmColor, Color.Error }
+        };
+
+        var dialog = await DialogService.ShowAsync<ConfirmUserActionDialog>("Delete User", parameters);
+        var result = await dialog.Result;
+
+        if (result?.Canceled != false) return;
+
+        var permanent = result.Data as bool? ?? false;
+
+        try
+        {
+            var response = await Http.DeleteAsync($"api/admin/users/{user.Id}?permanent={permanent.ToString().ToLower()}");
+            if (response.IsSuccessStatusCode)
+            {
+                if (permanent)
+                {
+                    _users.Remove(user);
+                    Snackbar.Add($"User '{user.Username}' permanently deleted", Severity.Success);
+                }
+                else
+                {
+                    user.IsDeleted = true;
+                    user.IsLockedOut = true;
+                    Snackbar.Add($"User '{user.Username}' deleted", Severity.Success);
+                }
+                StateHasChanged();
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Failed to delete user: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error deleting user: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task RestoreUserAsync(AdminUserDTO user)
+    {
+        var result = await DialogService.ShowMessageBox(
+            "Restore User Account?",
+            $"Are you sure you want to restore the account for '{user.Username}'?",
+            yesText: "Restore",
+            noText: "Cancel");
+
+        if (result != true) return;
+
+        try
+        {
+            var response = await Http.PostAsync($"api/admin/users/{user.Id}/restore", null);
+            if (response.IsSuccessStatusCode)
+            {
+                user.IsDeleted = false;
+                user.DeletedAt = null;
+                user.IsLockedOut = false;
+                Snackbar.Add($"User '{user.Username}' restored successfully", Severity.Success);
+                StateHasChanged();
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Failed to restore user: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error restoring user: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private Color GetRoleColor(string role) => role.ToLower() switch
+    {
+        "admin" => Color.Error,
+        "mod" => Color.Warning,
+        "editor" => Color.Info,
+        "user" => Color.Default,
+        _ => Color.Default
+    };
+
+    // DTOs for API response (will be replaced by generated client)
+    private class PagedUserResponse
+    {
+        public List<AdminUserDTO> Users { get; set; } = new();
+        public int TotalCount { get; set; }
+        public int Page { get; set; }
+        public int PageSize { get; set; }
+        public int TotalPages { get; set; }
+    }
+
+    private class AdminUserDTO
+    {
+        public string Id { get; set; } = "";
+        public string Username { get; set; } = "";
+        public string Email { get; set; } = "";
+        public List<string> Roles { get; set; } = new();
+        public bool IsLockedOut { get; set; }
+        public DateTimeOffset? LockoutEnd { get; set; }
+        public bool IsDeleted { get; set; }
+        public DateTimeOffset? DeletedAt { get; set; }
+        public int FavoritesCount { get; set; }
+        public int ReadingProgressCount { get; set; }
+        public int CompletedMangaCount { get; set; }
+        public int RatingsCount { get; set; }
+        public int TotalReadingTimeSeconds { get; set; }
+    }
+}

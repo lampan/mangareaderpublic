@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "**/*.cs"
+      - "**/*.csproj"
+      - "**/*.sln"
+      - "docker-compose.e2e.yml"
+      - "MangaReaderV3API/**"
+      - "MangaReaderV3Web/**"
+      - "Test/**"
+      - "MangaReaderV3.E2ETests/**"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "**/*.cs"
+      - "**/*.csproj"
+      - "**/*.sln"
+      - "docker-compose.e2e.yml"
+      - "MangaReaderV3API/**"
+      - "MangaReaderV3Web/**"
+      - "Test/**"
+      - "MangaReaderV3.E2ETests/**"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-unit-tests:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: mangauser
+          POSTGRES_PASSWORD: mangapassword
+          POSTGRES_DB: mangareader
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mangauser -d mangareader"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+          cache: true
+          cache-dependency-path: |
+            **/*.csproj
+            **/packages.lock.json
+
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1 libfreetype6 libpng16-16 libjpeg62-turbo
+
+      - name: Restore dependencies
+        run: dotnet restore MangaReaderV3.sln
+
+      - name: Build solution
+        run: dotnet build MangaReaderV3.sln --no-restore --configuration Release
+
+      - name: Run API/Test project tests
+        run: |
+          dotnet test Test/Test.csproj \
+            --no-build \
+            --configuration Release \
+            --logger "trx;LogFileName=test-project.trx"
+
+      - name: Run Web unit tests
+        run: |
+          dotnet test MangaReaderV3Web.UnitTests/MangaReaderV3Web.UnitTests.csproj \
+            --no-build \
+            --configuration Release \
+            --logger "trx;LogFileName=web-unit-tests.trx"
+
+      - name: Upload unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          path: |
+            **/*.trx
+            Test/TestResults/**
+            MangaReaderV3Web.UnitTests/TestResults/**
+
+  e2e-tests:
+    needs: build-and-unit-tests
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start E2E stack
+        run: docker compose -f docker-compose.e2e.yml -p mangareader-e2e up -d --build
+
+      - name: Wait for Playwright container
+        run: docker wait mangareader-playwright
+
+      - name: Validate Playwright exit code
+        run: |
+          EXIT_CODE=$(docker inspect mangareader-playwright --format='{{.State.ExitCode}}')
+          echo "Playwright exited with code $EXIT_CODE"
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Collect E2E result artifact
+        if: always()
+        run: |
+          docker cp mangareader-playwright:/e2e_results.trx ./e2e_results.trx || true
+
+      - name: Capture docker compose logs
+        if: failure()
+        run: docker compose -f docker-compose.e2e.yml -p mangareader-e2e logs --no-color > e2e-compose.log
+
+      - name: Upload E2E artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: |
+            e2e_results.trx
+            e2e-compose.log
+
+      - name: Cleanup E2E infrastructure
+        if: always()
+        run: docker compose -f docker-compose.e2e.yml -p mangareader-e2e down -v

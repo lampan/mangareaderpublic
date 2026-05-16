@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\MangaReaderV3Web\Generated\ClientBase.cs" Link="Generated\ClientBase.cs" />
+    <Compile Include="..\MangaReaderV3Web\Generated\MangaApiClient.cs" Link="Generated\MangaApiClient.cs" />
+  </ItemGroup>
+
+</Project>

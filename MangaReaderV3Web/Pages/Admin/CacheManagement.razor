@@ -1,0 +1,220 @@
+@page "/admin/cache"
+@using System.Text.Json
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Cache Management</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudText Typo="Typo.h3" Class="mb-4">Cache Management</MudText>
+
+    <MudGrid>
+        <!-- Metrics Section -->
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Elevation="3">
+                <MudText Typo="Typo.h6">Redis Memory</MudText>
+                @if (metrics != null && metrics.ContainsKey("Memory"))
+                {
+                        <MudList T="string">
+                            <MudListItem>
+                                <MudText>Used Memory: <b>@GetValue(metrics["Memory"], "used_memory_human")</b></MudText>
+                            </MudListItem>
+                             <MudListItem>
+                                <MudText>Peak Memory: <b>@GetValue(metrics["Memory"], "used_memory_peak_human")</b></MudText>
+                            </MudListItem>
+                            <MudListItem>
+                                <MudText>Fragmentation: <b>@GetValue(metrics["Memory"], "mem_fragmentation_ratio")</b></MudText>
+                            </MudListItem>
+                        </MudList>
+                }
+                else
+                {
+                        <MudText>Loading metrics...</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="4">
+             <MudPaper Class="pa-4" Elevation="3">
+                <MudText Typo="Typo.h6">Statistics</MudText>
+                @if (metrics != null && metrics.ContainsKey("Stats"))
+                {
+                        <MudList T="string">
+                            <MudListItem>
+                                <MudText>Total Connections: <b>@GetValue(metrics["Stats"], "total_connections_received")</b></MudText>
+                            </MudListItem>
+                             <MudListItem>
+                                <MudText>Total Commands: <b>@GetValue(metrics["Stats"], "total_commands_processed")</b></MudText>
+                            </MudListItem>
+                        </MudList>
+                }
+                else
+                {
+                        <MudText>Loading metrics...</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+
+          <MudItem xs="12" md="4">
+             <MudPaper Class="pa-4" Elevation="3">
+                <MudText Typo="Typo.h6">General</MudText>
+                @if (metrics != null && metrics.ContainsKey("Server"))
+                {
+                        <MudList T="string">
+                            <MudListItem>
+                                <MudText>Version: <b>@GetValue(metrics["Server"], "redis_version")</b></MudText>
+                            </MudListItem>
+                             <MudListItem>
+                                <MudText>Uptime: <b>@GetValue(metrics["Server"], "uptime_in_days") days</b></MudText>
+                            </MudListItem>
+                        </MudList>
+                }
+                else
+                {
+                        <MudText>Loading metrics...</MudText>
+                }
+            </MudPaper>
+        </MudItem>
+
+        <!-- Key Explorer -->
+        <MudItem xs="12">
+            <MudPaper Class="pa-4 mt-4" Elevation="3">
+                <MudText Typo="Typo.h5" Class="mb-3">Key Explorer</MudText>
+
+                <MudGrid Class="mb-3">
+                    <MudItem xs="12" sm="8">
+                        <MudTextField @bind-Value="searchPattern" Label="Search Pattern (e.g. user:*, manga:*)" Variant="Variant.Outlined" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" OnAdornmentClick="LoadKeys" />
+                    </MudItem>
+                    <MudItem xs="12" sm="4" Class="d-flex align-center">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="LoadKeys" Class="mr-2">Search</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="ClearMatching" Disabled="@string.IsNullOrWhiteSpace(searchPattern)">Clear Matching</MudButton>
+                    </MudItem>
+                </MudGrid>
+
+                <MudTable Items="@keys" Dense="true" Hover="true" Striped="true" Loading="@isLoadingKeys">
+                    <HeaderContent>
+                        <MudTh>Key</MudTh>
+                        <MudTh>Actions</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Key">@context</MudTd>
+                        <MudTd DataLabel="Actions">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteKey(context))" />
+                        </MudTd>
+                    </RowTemplate>
+                    <PagerContent>
+                        <MudTablePager />
+                    </PagerContent>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudContainer>
+
+@code {
+    private Dictionary<string, Dictionary<string, string>>? metrics;
+    private List<string> keys = new();
+    private string searchPattern = "*";
+    private bool isLoadingKeys = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMetrics();
+        await LoadKeys();
+    }
+
+    private async Task LoadMetrics()
+    {
+        try
+        {
+            metrics = await Http.GetFromJsonAsync<Dictionary<string, Dictionary<string, string>>>("api/admin/cache/metrics");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading metrics: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task LoadKeys()
+    {
+        isLoadingKeys = true;
+        try
+        {
+            var pattern = string.IsNullOrWhiteSpace(searchPattern) ? "*" : searchPattern;
+            keys = await Http.GetFromJsonAsync<List<string>>($"api/admin/cache/keys?pattern={Uri.EscapeDataString(pattern)}&count=100") ?? new List<string>();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading keys: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            isLoadingKeys = false;
+        }
+    }
+
+    private async Task DeleteKey(string key)
+    {
+        // Delete a single key is effectively clearing by precise pattern
+        // But our API only exposes ClearByPattern
+        // So we just call Clear with the specific key
+        // This is a bit of a hack, ideal API would have DELETE /keys/{key}
+        // But for Redis, key IS the id.
+        await ClearCacheInternal(key);
+        keys.Remove(key);
+    }
+
+    private async Task ClearMatching()
+    {
+        if (string.IsNullOrWhiteSpace(searchPattern)) return;
+
+        bool? result = await DialogService.ShowMessageBox(
+            "Warning",
+            $"Are you sure you want to delete all keys matching '{searchPattern}'?",
+            yesText: "Delete!", cancelText: "Cancel");
+
+        if (result == true)
+        {
+            await ClearCacheInternal(searchPattern);
+            await LoadKeys();
+            await LoadMetrics();
+        }
+    }
+
+    private async Task ClearCacheInternal(string pattern)
+    {
+        try
+        {
+            var response = await Http.PostAsync($"api/admin/cache/clear?pattern={Uri.EscapeDataString(pattern)}", null);
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+                if (result.TryGetProperty("clearedCount", out var count))
+                {
+                    Snackbar.Add($"Cleared {count} keys.", Severity.Success);
+                }
+                else
+                {
+                    Snackbar.Add("Cache cleared.", Severity.Success);
+                }
+            }
+            else
+            {
+                Snackbar.Add("Failed to clear cache.", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error clearing cache: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private string GetValue(Dictionary<string, string> section, string key)
+    {
+        return section.TryGetValue(key, out var val) ? val : "-";
+    }
+
+    [Inject] private IDialogService DialogService { get; set; } = default!;
+}

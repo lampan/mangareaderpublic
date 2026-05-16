@@ -1,0 +1,1632 @@
+@page "/manga/{Id:int}"
+@using MangaReaderV3Web.Generated
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IMangaClient MangaClient
+@inject IAdminClient AdminClient
+@inject IMangaSourceClient MangaSourceClient
+@inject IChapterGroupClient ChapterGroupClient
+@inject HttpClient Http
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@using MangaReaderV3Web.Pages.Dialogs
+@inject ISnackbar Snackbar
+@inject IConfiguration Configuration
+@inject MangaTransferService MangaTransferService
+@inject ISearchStateService SearchState
+@inject IDialogService DialogService
+
+<PageTitle>Reader - @(_manga?.Title ?? "Loading")</PageTitle>
+
+    @if (_loading)
+{
+    <MudContainer MaxWidth="MaxWidth.Large" Class="mt-8 d-flex flex-column align-center">
+        <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+        <MudText Typo="Typo.h6" Class="mt-4">Loading Manga...</MudText>
+    </MudContainer>
+}
+else if (_errorMessage != null)
+{
+    <MudContainer MaxWidth="MaxWidth.Large" Class="mt-8">
+        <MudAlert Severity="Severity.Error">@_errorMessage</MudAlert>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-4"
+            OnClick="@(() => NavigationManager.NavigateTo("/manga"))">
+            Back to Library
+        </MudButton>
+    </MudContainer>
+}
+else if (_manga != null)
+{
+    <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-8">
+        <MudGrid>
+            <!-- Manga Details Section -->
+            <MudItem xs="12" md="4" lg="3">
+                <MudPaper Elevation="4" Class="pa-4 sticky-top d-flex flex-column gap-4">
+                    <MudButton StartIcon="@Icons.Material.Filled.ArrowBack" Variant="Variant.Text" 
+                               OnClick="@(() => NavigationManager.NavigateTo("/manga"))" Class="align-self-start mb-2">Back to Library</MudButton>
+
+                    <MudImage Src="@($"{_baseUrl}api/Manga/thumbnail/{_manga.MangaId}?v={_manga.ThumbnailLastModified?.Ticks ?? 0}")" Alt="@_manga.Title" Fluid="true"
+                        Elevation="4" Class="rounded-lg mb-2" />
+
+                    <div>
+                        @if (_isEditMode && _editedManga != null)
+                        {
+                            <MudTextField @bind-Value="_editedManga.Title" Label="Title" Variant="Variant.Outlined"
+                                          Immediate="true" Class="mb-2" Style="font-weight: 700;"
+                                          data-testid="edit-title-input" />
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.h5" GutterBottom="true" Style="font-weight: 700;">@_manga.Title</MudText>
+                        }
+                        <div class="d-flex align-center gap-2 mb-2">
+                             <MudRating ReadOnly="false" SelectedValue="_userRating" SelectedValueChanged="OnRatingChanged" Size="Size.Small" Color="Color.Warning" />
+                             <MudText Typo="Typo.caption" Color="Color.Secondary">Avg: (@(_manga.Rating?.ToString("F1") ?? "0.0")) / Your: @_userRating</MudText>
+                        </div>
+                        @if (_isEditMode && _editedManga != null)
+                        {
+                            <MudSelect T="string" @bind-Value="_editedManga.Status" Label="Status" Variant="Variant.Outlined"
+                                       Dense="true" Class="mb-2" data-testid="edit-status-select">
+                                @foreach (var status in _statusOptions)
+                                {
+                                    <MudSelectItem Value="@status">@status</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        else if (!string.IsNullOrEmpty(_manga.Status))
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(_manga.Status)" Variant="Variant.Filled" Class="ml-0">
+                                @(_manga.Status)
+                            </MudChip>
+                        }
+                    </div>
+
+                    <MudDivider />
+
+                    @if (_isEditMode && _editedManga != null)
+                    {
+                        <div class="d-flex flex-column gap-2">
+                            <!-- Editable Authors -->
+                            <div>
+                                <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="mb-1">Authors</MudText>
+                                <div class="d-flex flex-wrap gap-1 mb-2">
+                                    @if (_editedManga.MangaAuthors?.Any() == true)
+                                    {
+                                        @foreach (var author in _editedManga.MangaAuthors)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
+                                                     OnClose="@(() => RemoveAuthor(author))">@author.Name</MudChip>
+                                        }
+                                    }
+                                </div>
+                                <MudTextField @bind-Value="_newAuthorName" Label="Add Author" Variant="Variant.Outlined"
+                                              OnKeyDown="@OnAuthorKeyDown" Placeholder="Type and press Enter"
+                                              Immediate="true" Margin="Margin.Dense" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
+                                              OnAdornmentClick="@AddAuthor" data-testid="add-author-input" />
+                            </div>
+                            <!-- Editable Artists -->
+                            <div>
+                                <MudText Typo="Typo.subtitle2" Color="Color.Secondary" Class="mb-1">Artists</MudText>
+                                <div class="d-flex flex-wrap gap-1 mb-2">
+                                    @if (_editedManga.MangaArtists?.Any() == true)
+                                    {
+                                        @foreach (var artist in _editedManga.MangaArtists)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Outlined"
+                                                     OnClose="@(() => RemoveArtist(artist))">@artist.Name</MudChip>
+                                        }
+                                    }
+                                </div>
+                                <MudTextField @bind-Value="_newArtistName" Label="Add Artist" Variant="Variant.Outlined"
+                                              OnKeyDown="@OnArtistKeyDown" Placeholder="Type and press Enter"
+                                              Immediate="true" Margin="Margin.Dense" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
+                                              OnAdornmentClick="@AddArtist" data-testid="add-artist-input" />
+                            </div>
+                        </div>
+                        <MudDivider />
+                    }
+                    else if (_manga.MangaAuthors?.Any() == true || _manga.MangaArtists?.Any() == true)
+                    {
+                        <div class="d-flex flex-column gap-2">
+                            @if (_manga.MangaAuthors?.Any() == true)
+                            {
+                                <div>
+                                    <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="mb-1">Authors</MudText>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @foreach (var author in _manga.MangaAuthors)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
+                                                     OnClick="@(() => Search("author", author.Name))">@author.Name</MudChip>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                            @if (_manga.MangaArtists?.Any() == true)
+                            {
+                                <div>
+                                    <MudText Typo="Typo.subtitle2" Color="Color.Secondary" Class="mb-1">Artists</MudText>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @foreach (var artist in _manga.MangaArtists)
+                                        {
+                                            <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Variant="Variant.Outlined"
+                                                     OnClick="@(() => Search("artist", artist.Name))">@artist.Name</MudChip>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        <MudDivider />
+                    }
+
+                    <div>
+                        <MudText Typo="Typo.subtitle2" Color="Color.Info" Class="mb-1">Summary</MudText>
+                        @if (_isEditMode && _editedManga != null)
+                        {
+                            <MudTextField @bind-Value="_editedManga.Description" Label="Description" Variant="Variant.Outlined"
+                                          Immediate="true" Lines="4" Class="mb-2" />
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2" Class="card-description">
+                                @(_manga.Description ?? "No description available.")
+                            </MudText>
+                        }
+                    </div>
+
+                    <MudDivider />
+
+                    <div class="d-flex flex-column gap-2">
+                        @if (_isEditMode)
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Success" FullWidth="true"
+                                       StartIcon="@Icons.Material.Filled.Save" OnClick="@SaveChanges"
+                                       Disabled="@_isSaving" data-testid="save-changes-button">
+                                @if (_isSaving)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                    <text>Saving...</text>
+                                }
+                                else
+                                {
+                                    <text>Save Changes</text>
+                                }
+                            </MudButton>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Error" FullWidth="true"
+                                       StartIcon="@Icons.Material.Filled.Cancel" OnClick="@CancelEdit"
+                                       Disabled="@_isSaving" data-testid="cancel-edit-button">
+                                Cancel
+                            </MudButton>
+                        }
+                        else
+                        {
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                                StartIcon="@Icons.Material.Filled.MenuBook"
+                                Href="@($"/read/{Id}/1")">
+                                Start Reading
+                            </MudButton>
+
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" FullWidth="true"
+                                StartIcon="@Icons.Material.Filled.Download"
+                                Href="@($"{_baseUrl}api/Manga/{Id}/download")" Target="_blank"
+                                data-testid="download-archive-btn">
+                                Download Archive
+                            </MudButton>
+                        }
+                        
+                        @if (_isAdmin)
+                        {
+                            @if (!_isEditMode)
+                            {
+                                <MudButton Variant="Variant.Filled" Color="Color.Warning" FullWidth="true"
+                                           StartIcon="@Icons.Material.Filled.Edit" OnClick="@ToggleEditMode"
+                                           data-testid="edit-manga-button">
+                                    Edit Manga
+                                </MudButton>
+                            }
+
+                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" FullWidth="true"
+                                StartIcon="@Icons.Material.Filled.Search" OnClick="@OpenMetadataDialog"
+                                Disabled="@_isEditMode"
+                                data-testid="find-metadata-btn">
+                                Find Metadata
+                            </MudButton>
+
+                            <MudButton Variant="Variant.Outlined" Color="Color.Info" FullWidth="true"
+                                StartIcon="@Icons.Material.Filled.Refresh" OnClick="@RegenerateThumbnail"
+                                Disabled="@(_regeneratingThumbnail || _isEditMode)">
+                                @if (_regeneratingThumbnail)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                    <text>Regenerating...</text>
+                                }
+                                else
+                                {
+                                    <text>Regen Thumbnail</text>
+                                }
+                            </MudButton>
+
+                            <MudButton Variant="Variant.Outlined" Color="Color.Tertiary" FullWidth="true"
+                                StartIcon="@Icons.Material.Filled.Link" OnClick="@OpenLinkToChapterDialog"
+                                Disabled="@(_isEditMode || _chapterGroupLoading)"
+                                data-testid="link-to-chapter-btn">
+                                @if (_chapterGroupLoading)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                    <text>Loading...</text>
+                                }
+                                else if (_currentChapterGroup != null)
+                                {
+                                    <text>Edit Chapter Link</text>
+                                }
+                                else
+                                {
+                                    <text>Link to Chapter</text>
+                                }
+                            </MudButton>
+                        }
+                    </div>
+                </MudPaper>
+            </MudItem>
+
+            <!-- Metadata & Pages Tabs -->
+            <MudItem xs="12" md="8" lg="9">
+                <MudTabs Elevation="4" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-6" Color="Color.Primary">
+                    <MudTabPanel Text="Details" Icon="@Icons.Material.Filled.Info">
+                        <MudGrid>
+                            <!-- Tags Section -->
+                            @if (_isEditMode && _editedManga != null)
+                            {
+                                <MudItem xs="12">
+                                    <MudText Typo="Typo.h6" Class="mb-3">Tags</MudText>
+                                    <div class="d-flex flex-wrap gap-2 mb-3">
+                                        @if (_editedManga.MangaTags?.Any() == true)
+                                        {
+                                            @foreach (var tagGroup in _editedManga.MangaTags.OrderBy(t => t.Prefix).GroupBy(t => t.Prefix))
+                                            {
+                                                @foreach (var tag in tagGroup)
+                                                {
+                                                    <MudChip T="string" Size="Size.Small"
+                                                             Color="@GetTagColor(tag.Prefix)"
+                                                             Variant="Variant.Filled"
+                                                             Label="true"
+                                                             OnClose="@(() => RemoveTag(tag))">
+                                                        @if (!string.IsNullOrEmpty(tag.Prefix))
+                                                        {
+                                                            <span class="tag-prefix">@tag.Prefix:</span>
+                                                        }
+                                                        @tag.TagName
+                                                    </MudChip>
+                                                }
+                                            }
+                                        }
+                                    </div>
+                                    <div class="d-flex gap-2 align-end">
+                                        <MudSelect T="string" @bind-Value="_newTagPrefix" Label="Prefix" Variant="Variant.Outlined"
+                                                   Dense="true" Style="width: 140px;">
+                                            @foreach (var prefix in _tagPrefixes)
+                                            {
+                                                <MudSelectItem Value="@prefix">@prefix</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                        <MudTextField @bind-Value="_newTagName" Label="Add Tag" Variant="Variant.Outlined"
+                                                      OnKeyDown="@OnTagKeyDown" Placeholder="Type and press Enter"
+                                                      Immediate="true" Margin="Margin.Dense" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
+                                                      OnAdornmentClick="@AddTag" Style="flex: 1;" data-testid="add-tag-input" />
+                                    </div>
+                                </MudItem>
+                            }
+                            else if (_manga.MangaTags?.Any() == true)
+                            {
+                                <MudItem xs="12">
+                                    <MudText Typo="Typo.h6" Class="mb-3">Tags</MudText>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        @foreach (var tagGroup in _manga.MangaTags.OrderBy(t => t.Prefix).GroupBy(t => t.Prefix))
+                                        {
+                                            @foreach (var tag in tagGroup)
+                                            {
+                                                <MudChip T="string" Size="Size.Small"
+                                                         Color="@GetTagColor(tag.Prefix)"
+                                                         Variant="Variant.Filled"
+                                                         Label="true"
+                                                         OnClick="@(() => SearchTag(tag))">
+                                                    @if (!string.IsNullOrEmpty(tag.Prefix))
+                                                    {
+                                                        <span class="tag-prefix">@tag.Prefix:</span>
+                                                    }
+                                                    @tag.TagName
+                                                </MudChip>
+                                            }
+                                        }
+                                    </div>
+                                </MudItem>
+                            }
+
+                            <!-- Characters & Parodies -->
+                            @if (_isEditMode && _editedManga != null)
+                            {
+                                <MudItem xs="12" md="6">
+                                    <MudText Typo="Typo.subtitle1" Class="mb-2" Color="Color.Primary">Characters</MudText>
+                                    <div class="d-flex flex-wrap gap-1 mb-2">
+                                        @if (_editedManga.Characters?.Any() == true)
+                                        {
+                                            @foreach (var character in _editedManga.Characters)
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined"
+                                                         OnClose="@(() => RemoveCharacter(character))">@character</MudChip>
+                                            }
+                                        }
+                                    </div>
+                                    <MudTextField @bind-Value="_newCharacterName" Label="Add Character" Variant="Variant.Outlined"
+                                                  OnKeyDown="@OnCharacterKeyDown" Placeholder="Type and press Enter"
+                                                  Immediate="true" Margin="Margin.Dense" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
+                                                  OnAdornmentClick="@AddCharacter" data-testid="add-character-input" />
+                                </MudItem>
+                                <MudItem xs="12" md="6">
+                                    <MudText Typo="Typo.subtitle1" Class="mb-2" Color="Color.Primary">Parodies</MudText>
+                                    <div class="d-flex flex-wrap gap-1 mb-2">
+                                        @if (_editedManga.Parodies?.Any() == true)
+                                        {
+                                            @foreach (var parody in _editedManga.Parodies)
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined"
+                                                         OnClose="@(() => RemoveParody(parody))">@parody</MudChip>
+                                            }
+                                        }
+                                    </div>
+                                    <MudTextField @bind-Value="_newParodyName" Label="Add Parody" Variant="Variant.Outlined"
+                                                  OnKeyDown="@OnParodyKeyDown" Placeholder="Type and press Enter"
+                                                  Immediate="true" Margin="Margin.Dense" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
+                                                  OnAdornmentClick="@AddParody" data-testid="add-parody-input" />
+                                </MudItem>
+                            }
+                            else if (_manga.Characters?.Any() == true || _manga.Parodies?.Any() == true)
+                            {
+                                <MudItem xs="12" md="6">
+                                    <MudText Typo="Typo.subtitle1" Class="mb-2" Color="Color.Primary">Characters</MudText>
+                                    <div class="d-flex flex-wrap gap-1 mb-4">
+                                        @if (_manga.Characters?.Any() == true)
+                                        {
+                                            @foreach (var character in _manga.Characters)
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined"
+                                                         OnClick="@(() => Search("character", character))">@character</MudChip>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <MudText Typo="Typo.body2" Color="Color.Secondary">None listed</MudText>
+                                        }
+                                    </div>
+                                </MudItem>
+                                <MudItem xs="12" md="6">
+                                    <MudText Typo="Typo.subtitle1" Class="mb-2" Color="Color.Primary">Parodies</MudText>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        @if (_manga.Parodies?.Any() == true)
+                                        {
+                                            @foreach (var parody in _manga.Parodies)
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined"
+                                                         OnClick="@(() => Search("parody", parody))">@parody</MudChip>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <MudText Typo="Typo.body2" Color="Color.Secondary">Original Work</MudText>
+                                        }
+                                    </div>
+                                </MudItem>
+                            }
+
+                            <MudItem xs="12">
+                                <MudDivider Class="my-2" />
+                            </MudItem>
+
+                            <!-- Groups, Series, etc. -->
+                            @if (_isEditMode && _editedManga != null)
+                            {
+                                <MudItem xs="12" md="6">
+                                    <MudText Typo="Typo.subtitle1" Class="mb-2" Color="Color.Primary">Series & Groups</MudText>
+
+                                    <!-- Editable Series -->
+                                    <div class="mb-3">
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">Series</MudText>
+                                        <div class="d-flex flex-wrap gap-1 mb-2">
+                                            @if (_editedManga.MangaSeries?.Any() == true)
+                                            {
+                                                @foreach (var s in _editedManga.MangaSeries)
+                                                {
+                                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
+                                                             Icon="@Icons.Material.Filled.CollectionsBookmark"
+                                                             OnClose="@(() => RemoveSeries(s))">@s.Name</MudChip>
+                                                }
+                                            }
+                                        </div>
+                                        <MudTextField @bind-Value="_newSeriesName" Label="Add Series" Variant="Variant.Outlined"
+                                                      OnKeyDown="@OnSeriesKeyDown" Placeholder="Type and press Enter"
+                                                      Immediate="true" Margin="Margin.Dense" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
+                                                      OnAdornmentClick="@AddSeries" />
+                                    </div>
+
+                                    <!-- Editable Groups -->
+                                    <div>
+                                        <MudText Typo="Typo.caption" Color="Color.Secondary">Groups</MudText>
+                                        <div class="d-flex flex-wrap gap-1 mb-2">
+                                            @if (_editedManga.MangaGroups?.Any() == true)
+                                            {
+                                                @foreach (var g in _editedManga.MangaGroups)
+                                                {
+                                                    <MudChip T="string" Size="Size.Small" Color="Color.Tertiary" Variant="Variant.Outlined"
+                                                             Icon="@Icons.Material.Filled.Group"
+                                                             OnClose="@(() => RemoveGroup(g))">@g.Name</MudChip>
+                                                }
+                                            }
+                                        </div>
+                                        <MudTextField @bind-Value="_newGroupName" Label="Add Group" Variant="Variant.Outlined"
+                                                      OnKeyDown="@OnGroupKeyDown" Placeholder="Type and press Enter"
+                                                      Immediate="true" Margin="Margin.Dense" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Add"
+                                                      OnAdornmentClick="@AddGroup" />
+                                    </div>
+                                </MudItem>
+                            }
+                            else
+                            {
+                                <MudItem xs="12" md="6">
+                                    <MudText Typo="Typo.subtitle1" Class="mb-2" Color="Color.Primary">Series & Groups</MudText>
+                                    <MudList T="string" Dense="true" ReadOnly="true">
+                                        @if (_manga.MangaSeries?.Any() == true)
+                                        {
+                                            @foreach (var s in _manga.MangaSeries)
+                                            {
+                                                <MudListItem Text="@($"Series: {s.Name}")" Icon="@Icons.Material.Filled.CollectionsBookmark"
+                                                             OnClick="@(() => Search("series", s.Name))" />
+                                            }
+                                        }
+                                        @if (_manga.MangaGroups?.Any() == true)
+                                        {
+                                            @foreach (var g in _manga.MangaGroups)
+                                            {
+                                                <MudListItem Text="@($"Group: {g.Name}")" Icon="@Icons.Material.Filled.Group"
+                                                             OnClick="@(() => Search("group", g.Name))" />
+                                            }
+                                        }
+                                        @if (_manga.MangaEvents?.Any() == true)
+                                        {
+                                            @foreach (var e in _manga.MangaEvents)
+                                            {
+                                                <MudListItem Text="@($"Event: {e.Name}")" Icon="@Icons.Material.Filled.Event"
+                                                             OnClick="@(() => Search("event", e.Name))" />
+                                            }
+                                        }
+                                    </MudList>
+                                </MudItem>
+                            }
+
+                            <!-- Technical Info -->
+                            <MudItem xs="12" md="6">
+                                <MudText Typo="Typo.subtitle1" Class="mb-2" Color="Color.Primary">Technical Details</MudText>
+                                @if (_isEditMode && _editedManga != null)
+                                {
+                                    <div class="d-flex flex-column gap-3">
+                                        <MudSelect T="string" @bind-Value="_editedManga.Language" Label="Language" Variant="Variant.Outlined"
+                                                   Dense="true" data-testid="edit-language-select">
+                                            @foreach (var lang in _languageOptions)
+                                            {
+                                                <MudSelectItem Value="@lang">@lang</MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                        <MudTextField @bind-Value="_editedManga.Publisher" Label="Publisher" Variant="Variant.Outlined"
+                                                      Immediate="true" Margin="Margin.Dense" />
+                                        <MudTextField @bind-Value="_editedManga.SourceId" Label="Source ID (for metadata fetch)" Variant="Variant.Outlined"
+                                                      Immediate="true" Margin="Margin.Dense" HelperText="Used when fetching metadata from external APIs" />
+                                        <div class="technical-grid">
+                                            <div class="tech-item">
+                                                <MudIcon Icon="@Icons.Material.Filled.Pages" Size="Size.Small" Class="mr-2" />
+                                                <MudText Typo="Typo.body2"><b>Pages:</b> @(_manga.TotalPages)</MudText>
+                                            </div>
+                                            <div class="tech-item">
+                                                <MudIcon Icon="@Icons.Material.Filled.SdStorage" Size="Size.Small" Class="mr-2" />
+                                                <MudText Typo="Typo.body2"><b>File Size:</b> @(FormatFileSize(_manga.FileSize))</MudText>
+                                            </div>
+                                            <div class="tech-item">
+                                                <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Size="Size.Small" Class="mr-2" />
+                                                <MudText Typo="Typo.body2"><b>Added:</b> @(_manga.DateAdded?.ToString("yyyy-MM-dd"))</MudText>
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="technical-grid">
+                                        <div class="tech-item">
+                                            <MudIcon Icon="@Icons.Material.Filled.Language" Size="Size.Small" Class="mr-2" />
+                                            <MudText Typo="Typo.body2"><b>Language:</b> @(_manga.Language ?? "Unknown")</MudText>
+                                        </div>
+                                        <div class="tech-item">
+                                            <MudIcon Icon="@Icons.Material.Filled.Pages" Size="Size.Small" Class="mr-2" />
+                                            <MudText Typo="Typo.body2"><b>Pages:</b> @(_manga.TotalPages)</MudText>
+                                        </div>
+                                        <div class="tech-item">
+                                            <MudIcon Icon="@Icons.Material.Filled.SdStorage" Size="Size.Small" Class="mr-2" />
+                                            <MudText Typo="Typo.body2"><b>File Size:</b> @(FormatFileSize(_manga.FileSize))</MudText>
+                                        </div>
+                                        <div class="tech-item">
+                                            <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Size="Size.Small" Class="mr-2" />
+                                            <MudText Typo="Typo.body2"><b>Added:</b> @(_manga.DateAdded?.ToString("yyyy-MM-dd"))</MudText>
+                                        </div>
+                                        @if (!string.IsNullOrEmpty(_manga.Publisher))
+                                        {
+                                            <div class="tech-item">
+                                                <MudIcon Icon="@Icons.Material.Filled.Business" Size="Size.Small" Class="mr-2" />
+                                                <MudText Typo="Typo.body2"><b>Publisher:</b> @(_manga.Publisher)</MudText>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </MudItem>
+
+                            @if (_isAdmin)
+                            {
+                                <MudItem xs="12">
+                                    <MudExpansionPanels>
+                                        <MudExpansionPanel Text="Admin & System Info" Icon="@Icons.Material.Filled.Settings">
+                                            <div class="admin-info-grid">
+                                                <MudText Typo="Typo.caption"><b>File Hash:</b> @(_manga.FileHash)</MudText>
+                                                <MudText Typo="Typo.caption"><b>File Path:</b> @(_manga.FilePath)</MudText>
+                                                <MudText Typo="Typo.caption"><b>Source Id:</b> @(_manga.SourceId)</MudText>
+                                                <MudText Typo="Typo.caption"><b>View Count:</b> @(_manga.ViewCount)</MudText>
+                                                <MudText Typo="Typo.caption"><b>Last Processed:</b> @(_manga.LastApiProcessed?.ToString() ?? "Never")</MudText>
+                                            </div>
+                                        </MudExpansionPanel>
+                                        <MudExpansionPanel Text="External Sources" Icon="@Icons.Material.Filled.CloudSync" ExpandedChanged="@OnSourcesPanelExpanded">
+                                            @if (_sourcesLoading)
+                                            {
+                                                <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                                            }
+                                            else
+                                            {
+                                                <MudTable Items="@_mangaSources" Dense="true" Hover="true" Elevation="0">
+                                                    <HeaderContent>
+                                                        <MudTh>Source</MudTh>
+                                                        <MudTh>ID</MudTh>
+                                                        <MudTh>Status</MudTh>
+                                                        <MudTh>Actions</MudTh>
+                                                    </HeaderContent>
+                                                    <RowTemplate>
+                                                        <MudTd>@context.SourceName</MudTd>
+                                                        <MudTd>
+                                                            @if (!string.IsNullOrEmpty(context.SourceUrl))
+                                                            {
+                                                                <MudLink Href="@context.SourceUrl" Target="_blank">@(context.SourceId ?? "-")</MudLink>
+                                                            }
+                                                            else
+                                                            {
+                                                                @(context.SourceId ?? "-")
+                                                            }
+                                                        </MudTd>
+                                                        <MudTd>
+                                                            <MudChip T="string" Size="Size.Small" Color="@GetSyncStatusColor(context.SyncStatus)">
+                                                                @context.SyncStatus
+                                                            </MudChip>
+                                                        </MudTd>
+                                                        <MudTd>
+                                                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                                                                           Color="Color.Error" OnClick="@(() => DeleteSourceAsync(context.Id))" />
+                                                        </MudTd>
+                                                    </RowTemplate>
+                                                </MudTable>
+                                                <MudDivider Class="my-2" />
+                                                <div class="d-flex gap-2 align-end">
+                                                    <MudTextField @bind-Value="_newSourceName" Label="Source Name" Variant="Variant.Outlined"
+                                                                  Margin="Margin.Dense" Style="max-width: 150px;" Placeholder="e.g., AniList" />
+                                                    <MudTextField @bind-Value="_newSourceId" Label="Source ID" Variant="Variant.Outlined"
+                                                                  Margin="Margin.Dense" Style="max-width: 120px;" />
+                                                    <MudTextField @bind-Value="_newSourceUrl" Label="URL (optional)" Variant="Variant.Outlined"
+                                                                  Margin="Margin.Dense" Style="flex: 1;" />
+                                                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                                               OnClick="AddSourceAsync" Disabled="@string.IsNullOrWhiteSpace(_newSourceName)">
+                                                        Add
+                                                    </MudButton>
+                                                </div>
+                                            }
+                                        </MudExpansionPanel>
+                                    </MudExpansionPanels>
+                                </MudItem>
+                            }
+
+                            <!-- Source Links -->
+                            <MudItem xs="12">
+                                <div class="d-flex align-center gap-4 mt-2">
+                                    @if (!string.IsNullOrEmpty(_manga.ExternalUrl))
+                                    {
+                                        <MudButton Variant="Variant.Text" Color="Color.Primary"
+                                                   StartIcon="@Icons.Material.Filled.Link"
+                                                   Href="@(_manga.ExternalUrl)" Target="_blank">External Source</MudButton>
+                                    }
+                                    @if (!string.IsNullOrEmpty(_manga.SourceUrl))
+                                    {
+                                        <MudButton Variant="Variant.Text" Color="Color.Secondary" 
+                                                   StartIcon="@Icons.Material.Filled.OpenInNew" 
+                                                   Href="@(_manga.SourceUrl)" Target="_blank">Original Source (@(_manga.ApiSource ?? "Link"))</MudButton>
+                                    }
+                                </div>
+                            </MudItem>
+                        </MudGrid>
+                    </MudTabPanel>
+                    
+                    <MudTabPanel Text="Pages" Icon="@Icons.Material.Filled.Collections">
+                        @if (_pagesLoading && (_pages == null || !_pages.Any()))
+                        {
+                            <MudGrid Spacing="2">
+                                @for (int i = 1; i <= GetTotalPages(); i++)
+                                {
+                                    var pageNum = i;
+                                    <MudItem xs="6" sm="4" md="3" lg="2">
+                                        <div @onclick="@(() => NavigationManager.NavigateTo($"/read/{Id}/{pageNum}"))"
+                                            class="cursor-pointer">
+                                            <MudCard Elevation="2" Class="hover-scale">
+                                                <div class="d-flex justify-center align-center" style="height: 200px; background: #222">
+                                                    <MudProgressCircular Color="Color.Primary" Size="Size.Small" Indeterminate="true" />
+                                                </div>
+                                                <MudCardContent Class="pa-1 d-flex justify-center">
+                                                    <MudText Typo="Typo.caption">Page @pageNum</MudText>
+                                                </MudCardContent>
+                                            </MudCard>
+                                        </div>
+                                    </MudItem>
+                                }
+                            </MudGrid>
+                        }
+                        else if (_pages != null)
+                        {
+                            <MudGrid Spacing="2">
+                                @foreach (var mangaPage in _pages)
+                                {
+                                    <MudItem xs="6" sm="4" md="3" lg="2">
+                                        <div @onclick="@(() => NavigationManager.NavigateTo($"/read/{Id}/{mangaPage.PageNumber}"))"
+                                            class="cursor-pointer">
+                                            <MudCard Elevation="2" Class="hover-scale">
+                                                <MudCardMedia Image="@($"{_baseUrl}api/Manga/{Id}/page/{mangaPage.PageNumber}/thumbnail?v={_manga?.ThumbnailLastModified?.Ticks ?? 0}")"
+                                                    Height="200" />
+                                                <MudCardContent Class="pa-1 d-flex justify-center">
+                                                    <MudText Typo="Typo.caption">Page @mangaPage.PageNumber</MudText>
+                                                </MudCardContent>
+                                            </MudCard>
+                                        </div>
+                                    </MudItem>
+                                }
+                            </MudGrid>
+                        }
+                    </MudTabPanel>
+                </MudTabs>
+            </MudItem>
+        </MudGrid>
+    </MudContainer>
+}
+
+<style>
+    .sticky-top {
+        position: sticky;
+        top: 20px;
+    }
+
+    .cursor-pointer {
+        cursor: pointer;
+    }
+
+    .hover-scale {
+        transition: transform 0.2s;
+    }
+
+    .hover-scale:hover {
+        transform: scale(1.05);
+        z-index: 10;
+    }
+
+    .card-description {
+        max-height: 200px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        line-height: 1.6;
+        color: var(--mud-palette-text-secondary);
+    }
+
+    .tag-prefix {
+        font-weight: 700;
+        opacity: 0.7;
+        margin-right: 4px;
+        text-transform: uppercase;
+        font-size: 0.7rem;
+    }
+
+    .technical-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .tech-item {
+        display: flex;
+        align-items: center;
+    }
+
+    .admin-info-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-family: monospace;
+        word-break: break-all;
+        background: rgba(0,0,0,0.1);
+        padding: 8px;
+        border-radius: 4px;
+    }
+</style>
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private MangaDTO? _manga;
+    private ICollection<PageInfo>? _pages;
+    private bool _loading = true;
+    private bool _pagesLoading = true;
+    private string? _errorMessage;
+    private string _baseUrl = "/";
+    private bool _isAdmin = false;
+    private bool _regeneratingThumbnail = false;
+    private int _userRating = 0;
+
+    // External sources state (admin only)
+    private List<MangaSourceDTO> _mangaSources = new();
+    private bool _sourcesLoading = false;
+    private string _newSourceName = "";
+    private string _newSourceId = "";
+    private string _newSourceUrl = "";
+
+    // Edit mode state
+    private bool _isEditMode = false;
+    private MangaDTO? _editedManga;
+    private bool _isSaving = false;
+    
+    // Loading states
+    private bool _chapterGroupLoading = false;
+
+    // Chapter group state
+    private MangaChapterGroupDTO? _currentChapterGroup;
+
+    // New item input fields
+    private string _newTagName = "";
+    private string _newTagPrefix = "other";
+    private string _newAuthorName = "";
+    private string _newArtistName = "";
+    private string _newSeriesName = "";
+    private string _newGroupName = "";
+    private string _newCharacterName = "";
+    private string _newParodyName = "";
+
+    private readonly string[] _tagPrefixes = ["female", "male", "mixed", "other", "language"];
+    private readonly string[] _statusOptions = ["completed", "ongoing", "dropped", "unknown"];
+    private readonly string[] _languageOptions = ["english", "japanese", "chinese", "korean", "spanish", "french", "german", "italian", "portuguese", "russian", "other"];
+
+    protected override void OnInitialized()
+    {
+        var configUrl = Configuration["ApiBaseUrl"] ?? NavigationManager.BaseUri;
+        _baseUrl = configUrl.EndsWith("/") ? configUrl : configUrl + "/";
+
+        // Check LRU cache immediately on initialization
+        var cached = MangaTransferService.GetCachedManga(Id);
+        if (cached != null)
+        {
+            _manga = cached;
+            _loading = false;  // NO SPINNER - show cached data immediately
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Check if we have cached data for this manga
+        var cached = MangaTransferService.GetCachedManga(Id);
+
+        if (cached != null && cached.MangaId == Id)
+        {
+            // Cache hit - show immediately without spinner
+            _manga = cached;
+            _loading = false;
+            StateHasChanged();
+
+            // Only refresh in background if data is stale (>5 min old)
+            if (MangaTransferService.IsCacheStale(Id))
+            {
+                await LoadFreshData(isBackgroundRefresh: true);
+            }
+            else
+            {
+                // Data is fresh - still need to check admin status and load pages
+                await LoadMetadataWithoutSpinner();
+            }
+        }
+        else
+        {
+            // No cache - must load (show spinner)
+            _loading = true;
+            StateHasChanged();
+            await LoadFreshData(isBackgroundRefresh: false);
+        }
+    }
+
+    private async Task LoadMetadataWithoutSpinner()
+    {
+        try
+        {
+            // Check if user is admin (needed for edit button)
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            _isAdmin = authState.User.IsInRole("Admin");
+            var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+            // Fetch user rating if logged in
+            // Note: userId parameter is deprecated, backend uses authenticated user from claims
+            if (!string.IsNullOrEmpty(userId))
+            {
+                try
+                {
+                    var rating = await MangaClient.GetUserRatingAsync(Id);
+                    if (rating.HasValue)
+                    {
+                        _userRating = rating.Value;
+                    }
+                }
+                catch { /* Ignore rating fetch errors */ }
+            }
+
+            // Fetch pages
+            _pagesLoading = true;
+            StateHasChanged();
+            var pageList = await MangaClient.GetPagesAsync(Id);
+            if (pageList != null)
+            {
+                _pages = pageList.Pages;
+            }
+
+            // Load chapter group info (admin only)
+            await LoadChapterGroup();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[MangaDetail] Error loading metadata: {ex.Message}");
+        }
+        finally
+        {
+            _pagesLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private int GetTotalPages() => _pages?.Count ?? _manga?.TotalPages ?? 0;
+
+    private async Task LoadFreshData(bool isBackgroundRefresh = false)
+    {
+        try
+        {
+            // Check if user is admin
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            _isAdmin = authState.User.IsInRole("Admin");
+            var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+            // Fetch fresh data from API
+            var freshManga = await MangaClient.GetByIdAsync(Id, true);
+            if (freshManga != null)
+            {
+                _manga = freshManga;
+                _loading = false;
+
+                MangaTransferService.CacheManga(freshManga);
+                StateHasChanged();
+            }
+
+            // Fetch user rating if logged in
+            // Note: userId parameter is deprecated, backend uses authenticated user from claims
+            if (!string.IsNullOrEmpty(userId))
+            {
+                try
+                {
+                    var rating = await MangaClient.GetUserRatingAsync(Id);
+                    if (rating.HasValue)
+                    {
+                        _userRating = rating.Value;
+                    }
+                }
+                catch (ApiException ex)
+                {
+                    // Ignore 404 or other non-critical errors
+                    Console.WriteLine($"Error fetching user rating: {ex.Message}");
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Error fetching user rating: {ex.Message}");
+                }
+            }
+
+            // Fetch pages
+            _pagesLoading = true;
+            var pageList = await MangaClient.GetPagesAsync(Id);
+            if (pageList != null)
+            {
+                _pages = pageList.Pages;
+            }
+
+            // Load chapter group info (admin only)
+            await LoadChapterGroup();
+        }
+        catch (Exception ex)
+        {
+            // Only show error if we don't have cached data
+            if (_manga == null)
+            {
+                _errorMessage = $"Error loading manga details: {ex.Message}";
+                Snackbar.Add("Failed to load manga", Severity.Error);
+            }
+            else
+            {
+                // Background refresh failed - we have cached data, just log it
+                Console.WriteLine($"[MangaDetail] Background refresh failed: {ex.Message}");
+            }
+        }
+        finally
+        {
+            _loading = false;
+            _pagesLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnRatingChanged(int newRating)
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            Snackbar.Add("Please login to rate manga", Severity.Warning);
+            return;
+        }
+
+        try
+        {
+            var request = new RateMangaRequest { Rating = newRating };
+            var newAverage = await MangaClient.RateMangaAsync(Id, request);
+             
+            if (_manga != null)
+            {
+                _manga.Rating = (int)Math.Round(newAverage);
+            }
+            _userRating = newRating;
+            Snackbar.Add("Rating submitted!", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error submitting rating: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task RegenerateThumbnail()
+    {
+        _regeneratingThumbnail = true;
+        StateHasChanged();
+
+        try
+        {
+            await MangaClient.RegenerateThumbnailAsync(Id);
+            Snackbar.Add("Thumbnail regeneration queued!", Severity.Success);
+        }
+        catch (MangaReaderV3Web.Generated.ApiException ex) when (ex.StatusCode == (int)System.Net.HttpStatusCode.Conflict)
+        {
+            Snackbar.Add("Thumbnail generation is already pending for this manga.", Severity.Info);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _regeneratingThumbnail = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task Search(string key, string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return;
+        var query = $"{key}:\"{value}\"";
+        
+        // Save search state
+        SearchState.SearchTerm = query;
+        SearchState.PageNumber = 1;
+        SearchState.IsInitialized = true;
+
+        try
+        {
+            await MangaClient.IncrementSearchCountAsync(Id);
+        }
+        catch { /* Non-critical */ }
+
+        NavigationManager.NavigateTo($"/manga?q={Uri.EscapeDataString(query)}");
+    }
+
+    private async Task SearchTag(MangaTagDto tag)
+    {
+        var query = string.IsNullOrEmpty(tag.Prefix) 
+            ? $"\"{tag.TagName}\"" 
+            : $"{tag.Prefix}:\"{tag.TagName}\"";
+
+        // Save search state
+        SearchState.SearchTerm = query;
+        SearchState.PageNumber = 1;
+        SearchState.IsInitialized = true;
+
+        try
+        {
+            await MangaClient.IncrementSearchCountAsync(Id);
+        }
+        catch { /* Non-critical */ }
+
+        NavigationManager.NavigateTo($"/manga?q={Uri.EscapeDataString(query)}");
+    }
+
+    private Color GetTagColor(string? prefix) => prefix?.ToLower() switch
+    {
+        "female" => Color.Secondary,
+        "male" => Color.Primary,
+        "mixed" => Color.Warning,
+        "other" => Color.Info,
+        "language" => Color.Success,
+        _ => Color.Default
+    };
+
+    private Color GetStatusColor(string? status) => status?.ToLower() switch
+    {
+        "completed" => Color.Success,
+        "ongoing" => Color.Info,
+        "dropped" => Color.Error,
+        _ => Color.Default
+    };
+
+    private string FormatFileSize(double bytes)
+    {
+        string[] Suffix = { "B", "KB", "MB", "GB", "TB" };
+        int i = 0;
+        double dblSByte = bytes;
+        while (Suffix.Length > i && bytes >= 1024)
+        {
+            dblSByte = bytes / 1024.0;
+            bytes /= 1024;
+            i++;
+        }
+
+        return $"{dblSByte:0.##} {Suffix[i]}";
+    }
+
+    // ========== Edit Mode Methods ==========
+
+    private void ToggleEditMode()
+    {
+        _isEditMode = !_isEditMode;
+        if (_isEditMode && _manga != null)
+        {
+            _editedManga = CloneManga(_manga);
+        }
+        else
+        {
+            _editedManga = null;
+            ResetNewItemFields();
+        }
+    }
+
+    private void CancelEdit()
+    {
+        _isEditMode = false;
+        _editedManga = null;
+        ResetNewItemFields();
+    }
+
+    private void ResetNewItemFields()
+    {
+        _newTagName = "";
+        _newTagPrefix = "other";
+        _newAuthorName = "";
+        _newArtistName = "";
+        _newSeriesName = "";
+        _newGroupName = "";
+        _newCharacterName = "";
+        _newParodyName = "";
+    }
+
+    private MangaDTO CloneManga(MangaDTO source)
+    {
+        return new MangaDTO
+        {
+            MangaId = source.MangaId,
+            Title = source.Title,
+            Description = source.Description,
+            Publisher = source.Publisher,
+            Parodies = source.Parodies?.ToList() ?? [],
+            PublicationDate = source.PublicationDate,
+            ThumbnailPath = source.ThumbnailPath,
+            FilePath = source.FilePath,
+            FileHash = source.FileHash,
+            FileSize = source.FileSize,
+            DateAdded = source.DateAdded,
+            DateUpdated = source.DateUpdated,
+            DateRead = source.DateRead,
+            DateCompleted = source.DateCompleted,
+            Rating = source.Rating,
+            Status = source.Status,
+            Source = source.Source,
+            SourceId = source.SourceId,
+            SourceUrl = source.SourceUrl,
+            Url = source.Url,
+            TotalPages = source.TotalPages,
+            ExternalUrl = source.ExternalUrl,
+            Language = source.Language,
+            Characters = source.Characters?.ToList() ?? [],
+            ThumbnailLastModified = source.ThumbnailLastModified,
+            Locations = source.Locations?.ToList() ?? [],
+            CreatedAt = source.CreatedAt,
+            LastModified = source.LastModified,
+            PublishedOn = source.PublishedOn,
+            ViewCount = source.ViewCount,
+            SearchCount = source.SearchCount,
+            LastViewed = source.LastViewed,
+            LastSearched = source.LastSearched,
+            IsApiProcessed = source.IsApiProcessed,
+            LastApiProcessed = source.LastApiProcessed,
+            ApiSource = source.ApiSource,
+            ApiProcessingFailed = source.ApiProcessingFailed,
+            ApiProcessingError = source.ApiProcessingError,
+            CategoryId = source.CategoryId,
+            Category = source.Category,
+            MangaTags = source.MangaTags?.Select(t => new MangaTagDto
+            {
+                MangaTagId = t.MangaTagId,
+                MangaId = t.MangaId,
+                TagId = t.TagId,
+                TagName = t.TagName,
+                Prefix = t.Prefix
+            }).ToList(),
+            MangaPages = source.MangaPages?.ToList() ?? [],
+            MangaAuthors = source.MangaAuthors?.Select(a => new MangaAuthorDTO
+            {
+                MangaId = a.MangaId,
+                AuthorId = a.AuthorId,
+                Name = a.Name,
+                Description = a.Description
+            }).ToList(),
+            MangaArtists = source.MangaArtists?.Select(a => new MangaArtistDTO
+            {
+                MangaId = a.MangaId,
+                ArtistId = a.ArtistId,
+                Name = a.Name,
+                Description = a.Description
+            }).ToList(),
+            MangaSeries = source.MangaSeries?.Select(s => new MangaSeriesDTO
+            {
+                MangaId = s.MangaId,
+                SeriesId = s.SeriesId,
+                Name = s.Name
+            }).ToList(),
+            MangaEvents = source.MangaEvents?.Select(e => new MangaEventDTO
+            {
+                MangaId = e.MangaId,
+                EventId = e.EventId,
+                Name = e.Name
+            }).ToList(),
+            MangaGroups = source.MangaGroups?.Select(g => new MangaGroupDTO
+            {
+                MangaId = g.MangaId,
+                GroupId = g.GroupId,
+                Name = g.Name
+            }).ToList(),
+            MangaMagazines = source.MangaMagazines?.Select(m => new MangaMagazineDTO
+            {
+                MangaId = m.MangaId,
+                MagazineId = m.MagazineId,
+                Name = m.Name
+            }).ToList()
+        };
+    }
+
+    private async Task SaveChanges()
+    {
+        if (_editedManga == null) return;
+
+        _isSaving = true;
+        StateHasChanged();
+
+        try
+        {
+            await MangaClient.UpdateMangaAsync(Id, _editedManga);
+            _manga = CloneManga(_editedManga);
+
+            // Update cache with edited manga
+            MangaTransferService.CacheManga(_manga);
+
+            _isEditMode = false;
+            _editedManga = null;
+            ResetNewItemFields();
+            Snackbar.Add("Manga updated successfully!", Severity.Success);
+        }
+        catch (ApiException ex)
+        {
+            Snackbar.Add($"Error updating manga: {ex.Message}", Severity.Error);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isSaving = false;
+            StateHasChanged();
+        }
+    }
+
+    // Tag management
+    private void RemoveTag(MangaTagDto tag)
+    {
+        _editedManga?.MangaTags?.Remove(tag);
+    }
+
+    private void AddTag()
+    {
+        if (string.IsNullOrWhiteSpace(_newTagName) || _editedManga == null) return;
+        _editedManga.MangaTags ??= [];
+        _editedManga.MangaTags.Add(new MangaTagDto
+        {
+            MangaId = Id,
+            TagId = 0,
+            TagName = _newTagName.Trim(),
+            Prefix = _newTagPrefix
+        });
+        _newTagName = "";
+        StateHasChanged();
+    }
+
+    private void OnTagKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            AddTag();
+        }
+    }
+
+    // Author management
+    private void RemoveAuthor(MangaAuthorDTO author)
+    {
+        _editedManga?.MangaAuthors?.Remove(author);
+    }
+
+    private void AddAuthor()
+    {
+        if (string.IsNullOrWhiteSpace(_newAuthorName) || _editedManga == null) return;
+        _editedManga.MangaAuthors ??= [];
+        _editedManga.MangaAuthors.Add(new MangaAuthorDTO
+        {
+            MangaId = Id,
+            AuthorId = 0,
+            Name = _newAuthorName.Trim()
+        });
+        _newAuthorName = "";
+        StateHasChanged();
+    }
+
+    private void OnAuthorKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            AddAuthor();
+        }
+    }
+
+    // Artist management
+    private void RemoveArtist(MangaArtistDTO artist)
+    {
+        _editedManga?.MangaArtists?.Remove(artist);
+    }
+
+    private void AddArtist()
+    {
+        if (string.IsNullOrWhiteSpace(_newArtistName) || _editedManga == null) return;
+        _editedManga.MangaArtists ??= [];
+        _editedManga.MangaArtists.Add(new MangaArtistDTO
+        {
+            MangaId = Id,
+            ArtistId = 0,
+            Name = _newArtistName.Trim()
+        });
+        _newArtistName = "";
+        StateHasChanged();
+    }
+
+    private void OnArtistKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            AddArtist();
+        }
+    }
+
+    // Series management
+    private void RemoveSeries(MangaSeriesDTO series)
+    {
+        _editedManga?.MangaSeries?.Remove(series);
+    }
+
+    private void AddSeries()
+    {
+        if (string.IsNullOrWhiteSpace(_newSeriesName) || _editedManga == null) return;
+        _editedManga.MangaSeries ??= [];
+        _editedManga.MangaSeries.Add(new MangaSeriesDTO
+        {
+            MangaId = Id,
+            SeriesId = 0,
+            Name = _newSeriesName.Trim()
+        });
+        _newSeriesName = "";
+        StateHasChanged();
+    }
+
+    private void OnSeriesKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            AddSeries();
+        }
+    }
+
+    // Group management
+    private void RemoveGroup(MangaGroupDTO group)
+    {
+        _editedManga?.MangaGroups?.Remove(group);
+    }
+
+    private void AddGroup()
+    {
+        if (string.IsNullOrWhiteSpace(_newGroupName) || _editedManga == null) return;
+        _editedManga.MangaGroups ??= [];
+        _editedManga.MangaGroups.Add(new MangaGroupDTO
+        {
+            MangaId = Id,
+            GroupId = 0,
+            Name = _newGroupName.Trim()
+        });
+        _newGroupName = "";
+        StateHasChanged();
+    }
+
+    private void OnGroupKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            AddGroup();
+        }
+    }
+
+    // Character management (List<string>)
+    private void RemoveCharacter(string character)
+    {
+        _editedManga?.Characters?.Remove(character);
+    }
+
+    private void AddCharacter()
+    {
+        if (string.IsNullOrWhiteSpace(_newCharacterName) || _editedManga == null) return;
+        _editedManga.Characters ??= [];
+        if (!_editedManga.Characters.Contains(_newCharacterName.Trim()))
+        {
+            _editedManga.Characters.Add(_newCharacterName.Trim());
+        }
+        _newCharacterName = "";
+        StateHasChanged();
+    }
+
+    private void OnCharacterKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            AddCharacter();
+        }
+    }
+
+    // Parody management (List<string>)
+    private void RemoveParody(string parody)
+    {
+        _editedManga?.Parodies?.Remove(parody);
+    }
+
+    private void AddParody()
+    {
+        if (string.IsNullOrWhiteSpace(_newParodyName) || _editedManga == null) return;
+        _editedManga.Parodies ??= [];
+        if (!_editedManga.Parodies.Contains(_newParodyName.Trim()))
+        {
+            _editedManga.Parodies.Add(_newParodyName.Trim());
+        }
+        _newParodyName = "";
+        StateHasChanged();
+    }
+
+    private void OnParodyKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            AddParody();
+        }
+    }
+
+    private async Task OpenMetadataDialog()
+    {
+        var parameters = new DialogParameters
+        {
+            { "InitialQuery", _manga.Title },
+            { "_mangaId", Id }
+        };
+
+        var options = new DialogOptions { CloseButton = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<MetadataSelectorDialog>("Find Metadata", parameters, options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled && result.Data is MangaMetadataResult selectedMetadata)
+        {
+            await ApplyMetadata(selectedMetadata);
+        }
+    }
+
+    private async Task ApplyMetadata(MangaMetadataResult metadata)
+    {
+        try
+        {
+            await MangaClient.ApplyMetadataAsync(Id, metadata);
+            Snackbar.Add("Metadata applied successfully!", Severity.Success);
+            await LoadFreshData();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to apply metadata: {ex.Message}", Severity.Error);
+        }
+    }
+
+    // ========== External Sources Methods ==========
+
+    private async Task OnSourcesPanelExpanded(bool expanded)
+    {
+        if (expanded && _mangaSources.Count == 0)
+        {
+            await LoadSourcesAsync();
+        }
+    }
+
+    private async Task LoadSourcesAsync()
+    {
+        _sourcesLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var sources = await MangaSourceClient.GetSourcesAsync(Id);
+            _mangaSources = sources.ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading sources: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _sourcesLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task AddSourceAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newSourceName)) return;
+
+        try
+        {
+            var request = new AddMangaSourceRequest
+            {
+                SourceName = _newSourceName.Trim(),
+                SourceId = string.IsNullOrWhiteSpace(_newSourceId) ? null : _newSourceId.Trim(),
+                SourceUrl = string.IsNullOrWhiteSpace(_newSourceUrl) ? null : _newSourceUrl.Trim()
+            };
+            var source = await MangaSourceClient.AddSourceAsync(Id, request);
+            _mangaSources.Add(source);
+            _newSourceName = "";
+            _newSourceId = "";
+            _newSourceUrl = "";
+            Snackbar.Add("Source added!", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error adding source: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task DeleteSourceAsync(int sourceId)
+    {
+        try
+        {
+            await MangaSourceClient.DeleteSourceAsync(sourceId);
+            _mangaSources.RemoveAll(s => s.Id == sourceId);
+            Snackbar.Add("Source deleted!", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error deleting source: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private Color GetSyncStatusColor(string? status) => status?.ToLower() switch
+    {
+        "success" => Color.Success,
+        "failed" => Color.Error,
+        "notattempted" => Color.Default,
+        "notfound" => Color.Warning,
+        "partialsuccess" => Color.Info,
+        "skipped" => Color.Dark,
+        _ => Color.Default
+    };
+
+    #region Chapter Group
+
+    private async Task LoadChapterGroup()
+    {
+        if (!_isAdmin) return;
+
+        try
+        {
+            _chapterGroupLoading = true;
+            _currentChapterGroup = await ChapterGroupClient.GetGroupForMangaAsync(Id);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            // Not linked to any chapter group - this is normal
+            _currentChapterGroup = null;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[MangaDetail] Error loading chapter group: {ex.Message}");
+            _currentChapterGroup = null;
+        }
+        finally
+        {
+            _chapterGroupLoading = false;
+        }
+    }
+
+    private async Task OpenLinkToChapterDialog()
+    {
+        var parameters = new DialogParameters<LinkToChapterDialog>
+        {
+            { x => x.MangaId, Id },
+            { x => x.MangaTitle, _manga?.Title ?? "Unknown" },
+            { x => x.CurrentGroup, _currentChapterGroup }
+        };
+
+        var options = new DialogOptions
+        {
+            CloseButton = true,
+            MaxWidth = MaxWidth.Small,
+            FullWidth = true
+        };
+
+        var dialog = await DialogService.ShowAsync<LinkToChapterDialog>("Link to Chapter Group", parameters, options);
+        var result = await dialog.Result;
+
+        if (result != null && !result.Canceled)
+        {
+            // Refresh chapter group data
+            await LoadChapterGroup();
+            StateHasChanged();
+            Snackbar.Add("Chapter link updated successfully", Severity.Success);
+        }
+    }
+
+    #endregion
+}

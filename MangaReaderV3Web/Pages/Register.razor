@@ -1,0 +1,94 @@
+@page "/register"
+@attribute [Authorize(Roles = "Admin")]
+@using MangaReaderV3Web.Identity
+@using MangaReaderV3Web.Identity.Models
+@inject IAccountManagement AccountManagement
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="mt-16">
+    <MudPaper Elevation="4" Class="pa-8">
+        <MudText Typo="Typo.h4" Align="Align.Center" GutterBottom="true">Register</MudText>
+        
+        <MudForm @ref="form" @bind-IsValid="@success">
+            <MudTextField T="string" Label="Username" Required="true" RequiredError="Username is required!"
+                          @bind-Value="username" For="@(() => username)" />
+            <MudTextField T="string" Label="Email" Required="true" RequiredError="Email is required!"
+                          @bind-Value="email" For="@(() => email)" />
+            <MudTextField T="string" Label="Password" Required="true" RequiredError="Password is required!"
+                          InputType="InputType.Password" @bind-Value="password" For="@(() => password)" />
+            <MudTextField T="string" Label="Confirm Password" Required="true" RequiredError="Confirm Password is required!"
+                          InputType="InputType.Password" @bind-Value="confirmPassword" For="@(() => confirmPassword)" 
+                          Validation="@(new Func<string, string>(PasswordMatch))"/>
+            
+            @if (errors.Any())
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-4">
+                    @foreach (var error in errors)
+                    {
+                        <MudText>@error</MudText>
+                    }
+                </MudAlert>
+            }
+            
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" 
+                       OnClick="HandleRegister" Disabled="@loading" Class="mt-6" FullWidth="true">
+                @if (loading)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true"/>
+                    <MudText Class="ms-2">Registering...</MudText>
+                }
+                else
+                {
+                    <MudText>Register</MudText>
+                }
+            </MudButton>
+
+            <MudText Class="mt-4" Align="Align.Center">
+                Already have an account? <MudLink Href="/login">Login here</MudLink>
+            </MudText>
+        </MudForm>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private MudForm form;
+    private bool success;
+    private string username;
+    private string email;
+    private string password;
+    private string confirmPassword;
+    private bool loading = false;
+    private string[] errors = Array.Empty<string>();
+
+    private string PasswordMatch(string arg)
+    {
+        if (password != arg)
+            return "Passwords do not match";
+        return null;
+    }
+
+    private async Task HandleRegister()
+    {
+        await form.Validate();
+        if (!success) return;
+
+        loading = true;
+        errors = Array.Empty<string>();
+
+        var result = await AccountManagement.RegisterAsync(username, email, password);
+        
+        if (result.Succeeded)
+        {
+            Snackbar.Add("Registration successful! Please login.", Severity.Success);
+            Navigation.NavigateTo("/login");
+        }
+        else
+        {
+            errors = result.ErrorList;
+            Snackbar.Add("Registration failed.", Severity.Error);
+        }
+        
+        loading = false;
+    }
+}

@@ -1,0 +1,1276 @@
+@page "/read/{MangaId:int}/{PageNumber:int}"
+@layout MangaReaderV3Web.BlazorApp.Client.Layout.ReaderLayout
+@using MangaReaderV3Web.Generated
+@using MangaReaderV3Web.BlazorApp.Client.Models
+@inject IMangaClient MangaClient
+@inject IReadingProgressClient ReadingProgressClient
+@inject IChapterGroupClient ChapterGroupClient
+@inject NavigationManager NavigationManager
+@inject IDisplaySettingsService DisplaySettingsService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JSRuntime
+@inject IDialogService DialogService
+@inject MangaTransferService MangaTransferService
+@inject AuthenticationStateProvider AuthStateProvider
+@implements IAsyncDisposable
+
+<PageTitle>@(_state.Manga?.Title ?? "Manga") - Page @PageNumber</PageTitle>
+
+<div class="reader-container" tabindex="0" id="reader-container">
+    <!-- Top Hover Zone -->
+    <div class="reader-hover-zone-top"></div>
+
+    <!-- Top Navigation Bar -->
+    <div class="reader-top-bar @(_state.ShowUI ? "visible" : "")">
+        <span data-testid="reader-fullscreen-button">
+            <MudIconButton Icon="@(FullscreenMode ? Icons.Material.Filled.FullscreenExit : Icons.Material.Filled.Fullscreen)"
+                           Color="Color.Inherit" OnClick="ToggleFullscreen" Class="mr-2"
+                           aria-label="@(FullscreenMode ? "Exit Fullscreen" : "Fullscreen")" />
+        </span>
+
+        <span data-testid="reader-back-button">
+            <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Color="Color.Inherit"
+                OnClick="@(() => NavigationManager.NavigateTo($"manga/{MangaId}"))" aria-label="Back to Manga" />
+        </span>
+        <span data-testid="reader-home-button">
+            <MudIconButton Icon="@Icons.Material.Filled.Home" Color="Color.Inherit"
+                OnClick="@(() => NavigationManager.NavigateTo("manga"))" Class="mr-2" aria-label="Home" />
+        </span>
+        <MudMenu Icon="@Icons.Material.Filled.SwapHoriz" Color="Color.Inherit"
+                 AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight"
+                 data-testid="reader-switch-version-menu">
+            <MudMenuItem OnClick="@(() => NavigationManager.NavigateTo($"/read/{MangaId}/{PageNumber}", forceLoad: true))"
+                         data-testid="reader-switch-to-classic">
+                Classic (Blazor WASM)
+            </MudMenuItem>
+            <MudMenuItem OnClick="@(() => NavigationManager.NavigateTo($"/htmx/read/{MangaId}/{PageNumber}", forceLoad: true))"
+                         data-testid="reader-switch-to-htmx">
+                HTMX
+            </MudMenuItem>
+        </MudMenu>
+
+        @* Chapter Navigation *@
+        @if (_prevChapter != null)
+        {
+            <span data-testid="reader-prev-chapter-button">
+                <MudIconButton Icon="@Icons.Material.Filled.SkipPrevious" Color="Color.Inherit"
+                    OnClick="@(() => NavigateToChapter(_prevChapter))"
+                    title="@($"Previous: Ch.{_prevChapter.ChapterNumber} - {_prevChapter.ChapterTitle ?? _prevChapter.MangaTitle}")"
+                    aria-label="Previous Chapter" />
+            </span>
+        }
+        @if (_nextChapter != null)
+        {
+            <span data-testid="reader-next-chapter-button">
+                <MudIconButton Icon="@Icons.Material.Filled.SkipNext" Color="Color.Inherit"
+                    OnClick="@(() => NavigateToChapter(_nextChapter))"
+                    title="@($"Next: Ch.{_nextChapter.ChapterNumber} - {_nextChapter.ChapterTitle ?? _nextChapter.MangaTitle}")"
+                    aria-label="Next Chapter" />
+            </span>
+        }
+
+        <MudText Typo="Typo.h6" id="reader-manga-title" Class="flex-grow-1 px-4 text-truncate">@(_state.Manga?.Title ??
+            "Loading...")
+        </MudText>
+
+        <span data-testid="reader-settings-button" id="reader-settings-button">
+            <MudIconButton Icon="@Icons.Material.Filled.Settings" Color="Color.Inherit" OnClick="OpenSettings"
+                aria-label="Settings" />
+        </span>
+        </div>
+
+
+
+    <!-- Main Image Display -->
+    <div class="reader-main @(GetFitClass()) @(_state.Settings.Layout.ToString().ToLower())-mode @(_state.Settings.ReaderBackgroundColor.ToLower())-bg @(_state.Settings.GreyscalePages ? "greyscale" : "") @(_state.Settings.DimPages ? "dim" : "")"
+        style="@(GetMainStyle())">
+        @if (_state.IsMangaLoading || _state.Manga == null)
+        {
+            <div class="d-flex flex-column align-center">
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+                <MudText Typo="Typo.h6" Class="mt-4">Loading Manga...</MudText>
+            </div>
+        }
+        else if (_state.Settings.Layout == ReaderLayoutMode.LongStrip)
+        {
+            @if (_state.PageList != null)
+            {
+                <div class="webtoon-reader-strip" style="gap: @(_state.Settings.StripMargin)px;">
+                    @foreach (var mangaPage in _state.PageList)
+                    {
+                        <img src="@GetPageUrl(mangaPage.PageNumber)" class="reader-page-image" alt="Page @mangaPage.PageNumber"
+                            style="@GetImageStyle()" data-page-index="@mangaPage.PageNumber" @onclick="ToggleUI" />
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column align-center">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+                    <MudText Typo="Typo.h6" Class="mt-4">Loading Strip View...</MudText>
+                </div>
+            }
+        }
+        else if (_state.Settings.Layout == ReaderLayoutMode.WideStrip)
+        {
+            @if (_state.PageList != null)
+            {
+                <div class="wide-reader-strip" style="gap: @(_state.Settings.StripMargin)px;">
+                    @foreach (var mangaPage in _state.PageList)
+                    {
+                        <img src="@GetPageUrl(mangaPage.PageNumber)" class="reader-page-image" alt="Page @mangaPage.PageNumber"
+                        style="@GetImageStyle()" data-page-index="@mangaPage.PageNumber" @onclick="ToggleUI" />
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column align-center">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+                    <MudText Typo="Typo.h6" Class="mt-4">Loading Horizontal Strip...</MudText>
+                </div>
+            }
+        }
+        else if (_state.Settings.Layout == ReaderLayoutMode.Double)
+        {
+            <div class="double-page-container @(_state.Settings.Direction == ReadingDirection.RightToLeft ? "rtl" : "")">
+                @if (DoublePageLeft != null)
+                {
+                    <img src="@GetPageUrl(DoublePageLeft.PageNumber)" class="reader-page-image" alt="Left Page"
+                            style="@GetImageStyle()" @onclick="ToggleUI" />
+                }
+                @if (DoublePageRight != null)
+                {
+                    <img src="@GetPageUrl(DoublePageRight.PageNumber)" class="reader-page-image" alt="Right Page"
+                            style="@GetImageStyle()" @onclick="ToggleUI" />
+                }
+            </div>
+        }
+        else
+        {
+            <img src="@GetPageUrl(_state.DisplayPageNumber)"
+                class="reader-page-image @(_state.IsPageLoading ? "loading" : "")" @onload="OnPageLoaded"
+            @onerror="OnPageError" alt="Page @PageNumber" />
+
+            @if (_state.IsPageLoading)
+            {
+                <div class="page-loader">
+                    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+                </div>
+            }
+        }
+    </div>
+
+    <!-- Bottom Navigation / Progress -->
+    <div class="reader-bottom-bar @(_state.ShowUI ? "visible" : "hidden")">
+        <MudText Typo="Typo.body1" Class="page-counter" data-testid="reader-page-counter">@_state.DisplayPageNumber / @(_state.TotalPages)</MudText>
+        <MudSlider T="int" Value="@_state.DisplayPageNumber" Min="1" Max="@(Math.Max(1, _state.TotalPages))" Step="1"
+            ValueChanged="NavigateToPage" Color="Color.Primary" Class="flex-grow-1 px-4" data-testid="reader-page-slider" />
+        <MudTooltip Text="@(_state.Settings.Direction == ReadingDirection.RightToLeft ? "Reading: Right to Left (click to change)" : "Reading: Left to Right (click to change)")">
+            <MudIconButton Icon="@(_state.Settings.Direction == ReadingDirection.RightToLeft ? Icons.Material.Filled.FormatTextdirectionRToL : Icons.Material.Filled.FormatTextdirectionLToR)"
+                           Color="Color.Inherit"
+                           OnClick="ToggleReadingDirection"
+                           data-testid="reader-direction-toggle"
+                           aria-label="Toggle Reading Direction" />
+        </MudTooltip>
+    </div>
+
+    <!-- Click Zones Overlay - Always present regardless of loading state -->
+    <div class="click-zones-container">
+        <div class="click-zone zone-left" data-testid="zone-left" @onclick="@(() => HandleZoneClick(true))"></div>
+        <div class="click-zone zone-middle" data-testid="zone-middle" @onclick="ToggleUI"></div>
+        <div class="click-zone zone-right" data-testid="zone-right" @onclick="@(() => HandleZoneClick(false))"></div>
+    </div>
+
+    <!-- Hidden Prefetch Buffer -->
+    <div style="display:none">
+        @if (!_state.IsMangaLoading && _state.TotalPages > 0)
+        {
+            @for (int i = 1; i <= 5; i++)
+            {
+                var nextP = PageNumber + i;
+                if (nextP <= _state.TotalPages)
+                {
+                    <img src="@GetPageUrl(nextP)" @key="@($"prefetch-next-{nextP}")" />
+                }
+            }
+            @for (int i = 1; i <= 3; i++)
+            {
+                var prevP = PageNumber - i;
+                if (prevP >= 1)
+                {
+                    <img src="@GetPageUrl(prevP)" @key="@($"prefetch-prev-{prevP}")" />
+                }
+            }
+        }
+    </div>
+</div>
+
+<style>
+    .reader-container {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: #000;
+        color: #fff;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        z-index: 1250;
+        /* Above MudAppBar (1100) and Drawer (1200) but below Popovers (1300) */
+    }
+
+    .reader-top-bar,
+    .reader-bottom-bar {
+        background-color: rgba(0, 0, 0, 0.8);
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        padding: 0 16px;
+        z-index: 200;
+        /* Above click zones (100) */
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .reader-top-bar {
+        display: flex;
+        align-items: center;
+        top: 0;
+        z-index: 200;
+        transform: translateY(-100%);
+        /* Default hidden */
+    }
+
+    .reader-top-bar.visible {
+        transform: translateY(0);
+    }
+
+    /* Show Top Bar on Hover of Zone or Bar itself */
+    .reader-hover-zone-top:hover~.reader-top-bar,
+    .reader-top-bar:hover {
+        transform: translateY(0);
+    }
+
+    .reader-hover-zone-top {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 60px;
+        /* Hover trigger area */
+        z-index: 150;
+        /* Must be above click zones (100) to catch hover, but below top bar (200) so buttons work */
+    }
+
+    .reader-bottom-bar {
+        bottom: 0;
+    }
+
+    .reader-bottom-bar.hidden {
+        transform: translateY(100%);
+    }
+
+    .page-counter {
+        min-width: 80px;
+        text-align: center;
+        white-space: nowrap;
+        padding-left: 8px;
+    }
+
+    .reader-main {
+        flex-grow: 1;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        overflow: auto;
+        position: relative;
+    }
+
+    .reader-main.webtoon-mode,
+    .reader-main.longstrip-mode {
+        align-items: flex-start;
+    }
+
+    .reader-main.widestrip-mode {
+        justify-content: flex-start;
+    }
+
+    .double-page-container {
+        display: flex;
+        width: 100%;
+        height: 100%;
+        justify-content: center;
+        align-items: center;
+    }
+
+    .double-page-container.rtl {
+        flex-direction: row-reverse;
+    }
+
+    .double-page-container .reader-page-image {
+        max-width: 50%;
+        max-height: 100%;
+        object-fit: contain;
+    }
+
+    /* Filters */
+    .reader-main.greyscale .reader-page-image {
+        filter: grayscale(100%);
+    }
+
+    .reader-main.dim .reader-page-image {
+        filter: brightness(70%);
+    }
+
+    /* Backgrounds */
+    .reader-main.white-bg {
+        background-color: #fff;
+    }
+
+    .reader-main.black-bg {
+        background-color: #000;
+    }
+
+    /* Autoscroll Icon */
+    ::deep .autoscroll-icon {
+        position: fixed;
+        width: 20px;
+        height: 20px;
+        background: rgba(255, 255, 255, 0.7);
+        color: #000;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: bold;
+        z-index: 2000;
+        pointer-events: none;
+        border: 1px solid #000;
+    }
+
+    /* Exit Fullscreen Overlay */
+    .exit-fullscreen-overlay {
+        position: fixed;
+        top: 10px;
+        right: 10px;
+        z-index: 1500;
+        opacity: 0.5;
+        transition: opacity 0.2s;
+    }
+
+    .exit-fullscreen-overlay:hover {
+        opacity: 1;
+    }
+
+    /* Fit Modes */
+    .reader-main.fit-screen .reader-page-image {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+    }
+
+    .reader-main.fit-width .reader-page-image {
+        width: 100%;
+        height: auto;
+        max-width: none;
+        max-height: none;
+    }
+
+    .reader-main.fit-height .reader-page-image {
+        height: 100%;
+        width: auto;
+        max-width: none;
+        max-height: none;
+    }
+
+    .reader-main.stretch .reader-page-image {
+        width: 100%;
+        height: 100%;
+        object-fit: fill;
+        max-width: none;
+        max-height: none;
+    }
+
+    .reader-main.original .reader-page-image {
+        width: auto;
+        height: auto;
+        max-width: none;
+        max-height: none;
+    }
+
+    .reader-page-image {
+        /* Removed transition to avoid perceived latency */
+    }
+
+    .reader-page-image.loading {
+        opacity: 0.8;
+        /* Subtle instead of ghostly */
+    }
+
+    /* Click Zones Overlay */
+    .click-zones-container {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        z-index: 100;
+        /* Below bars */
+        pointer-events: none;
+    }
+
+    .click-zones-container .click-zone {
+        pointer-events: auto;
+    }
+
+    .click-zones-container.disabled {
+        pointer-events: none;
+    }
+
+    .webtoon-reader-strip {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+        min-height: 100vh;
+    }
+
+    .wide-reader-strip {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        height: 100%;
+        width: max-content;
+    }
+
+    .wide-reader-strip .reader-page-image {
+        height: 100%;
+        width: auto;
+        display: block;
+    }
+
+    .webtoon-reader-strip .reader-page-image {
+        max-width: 100%;
+        height: auto;
+        display: block;
+    }
+
+    .click-zone {
+        height: 100%;
+        cursor: default;
+        /* Avoid hand cursor for zones to keep it immersive */
+        background-color: rgba(255, 255, 255, 0.1);
+        /* Slightly more opaque for Playwright hit-testing reliability */
+    }
+
+    .zone-left,
+    .zone-right {
+        width: 40%;
+    }
+
+    .zone-middle {
+        flex-grow: 1;
+    }
+
+    .page-loader {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+    }
+
+    .flex-grow-1 {
+        flex-grow: 1;
+    }
+
+    /* Force popover above reader container (1250) */
+    ::deep .reader-settings-popover {
+        z-index: 1300 !important;
+    }
+
+    .text-truncate {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 60vw;
+        /* Limit width to ensure title doesn't push buttons off */
+    }
+
+    ::deep .autoscroll-icon {
+        position: fixed;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.6);
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+        pointer-events: none;
+        box-shadow: 0 0 5px rgba(255,255,255,0.3);
+        font-size: 14px;
+        transform: translate(-50%, -50%); /* Center on cursor */
+    }
+
+    /* Tablet and Touch Device Support */
+    @@media (pointer: coarse) {
+        .reader-main {
+            /* Allow touch scrolling and zooming */
+            touch-action: pan-x pan-y pinch-zoom;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .reader-page-image {
+            /* Ensure images don't get cropped on tablets */
+            max-width: 100vw;
+            max-height: 100vh;
+            width: auto;
+            height: auto;
+        }
+
+        .reader-main.fit-screen .reader-page-image {
+            /* Safe area for tablets - account for browser chrome */
+            max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));
+            max-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+            object-fit: contain;
+        }
+
+        /* Larger click zones for touch */
+        .zone-left,
+        .zone-right {
+            width: 35%;
+        }
+    }
+
+    /* Fullscreen mode - enable pinch-zoom and panning */
+    :fullscreen .reader-main,
+    :-webkit-full-screen .reader-main,
+    :-moz-full-screen .reader-main {
+        touch-action: pan-x pan-y pinch-zoom;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    :fullscreen .reader-page-image,
+    :-webkit-full-screen .reader-page-image,
+    :-moz-full-screen .reader-page-image {
+        /* In fullscreen, allow the image to be zoomed and panned */
+        max-width: none;
+        max-height: none;
+        width: auto;
+        height: auto;
+        object-fit: contain;
+        /* Reset any forced sizing for pinch-zoom */
+        transform-origin: center center;
+    }
+
+    :fullscreen .reader-main.fit-screen .reader-page-image,
+    :-webkit-full-screen .reader-main.fit-screen .reader-page-image,
+    :-moz-full-screen .reader-main.fit-screen .reader-page-image {
+        /* Start at fit-screen, but allow zoom */
+        max-width: 100vw;
+        max-height: 100vh;
+    }
+
+    /* Hide click zones in fullscreen to not interfere with touch gestures */
+    :fullscreen .click-zones-container,
+    :-webkit-full-screen .click-zones-container,
+    :-moz-full-screen .click-zones-container {
+        pointer-events: none;
+    }
+
+    :fullscreen .click-zone,
+    :-webkit-full-screen .click-zone,
+    :-moz-full-screen .click-zone {
+        pointer-events: none;
+        background-color: transparent;
+    }
+</style>
+
+@code {
+    [Parameter] public int MangaId { get; set; }
+    [Parameter] public int PageNumber { get; set; }
+
+    private ReaderState _state = new();
+    private System.Timers.Timer? _uiTimer;
+    private string _baseUrl = "/";
+    private DotNetObjectReference<MangaReader>? _objRef;
+
+    // Reading progress tracking
+    private bool _isAuthenticated;
+    private System.Timers.Timer? _progressSaveTimer;
+    private int _lastSavedPage;
+    private UserReadingProgressDTO? _savedProgress;
+
+    // Chapter navigation (for linked manga series)
+    private MangaChapterGroupDTO? _chapterGroup;
+    private MangaChapterLinkDTO? _prevChapter;
+    private MangaChapterLinkDTO? _nextChapter;
+
+    // Properties for MudSwitch @bind-Value binding
+    private bool WebtoonMode
+    {
+        get => _state.Settings.WebtoonMode;
+        set
+        {
+            if (_state.Settings.WebtoonMode != value)
+            {
+                _state.Settings.WebtoonMode = value;
+                _ = HandleWebtoonModeChange(value);
+            }
+        }
+    }
+
+    private bool WakeLockEnabled
+    {
+        get => _state.Settings.WakeLockEnabled;
+        set
+        {
+            if (_state.Settings.WakeLockEnabled != value)
+            {
+                _state.Settings.WakeLockEnabled = value;
+                _ = HandleWakeLockChange(value);
+            }
+        }
+    }
+
+    private bool FullscreenMode
+    {
+        get => _state.Settings.FullscreenMode;
+        set
+        {
+            if (_state.Settings.FullscreenMode != value)
+            {
+                _state.Settings.FullscreenMode = value;
+                StateHasChanged();
+            }
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Initialize display page immediately to avoid 404s for page 0 during load
+        _state.DisplayPageNumber = PageNumber;
+
+        // Start settings load in parallel with setup
+        var settingsTask = DisplaySettingsService.GetSettingsAsync();
+
+        _baseUrl = "/";
+
+        _uiTimer = new System.Timers.Timer(3000);
+        _uiTimer.Elapsed += (s, e) => { _state.ShowUI = false; InvokeAsync(StateHasChanged); };
+        _uiTimer.AutoReset = false;
+
+        // Setup debounced progress save timer (saves 2 seconds after last page change)
+        _progressSaveTimer = new System.Timers.Timer(2000);
+        _progressSaveTimer.Elapsed += async (s, e) => await SaveProgressAsync();
+        _progressSaveTimer.AutoReset = false;
+
+        // Default UI to false on load as requested "Only show when hover"
+        _state.ShowUI = false;
+
+        _state.Settings = await settingsTask;
+
+        // Check authentication state
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        _isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
+
+        // Load manga metadata, view count, and chapter navigation in parallel
+        var tasks = new List<Task> { LoadMangaMetadata(), IncrementViewCount(), LoadChapterNavigation() };
+        if (_isAuthenticated)
+        {
+            tasks.Add(LoadSavedProgressAsync());
+        }
+        await Task.WhenAll(tasks);
+
+        // Check if user should resume from saved position
+        await CheckResumePositionAsync();
+    }
+
+    private async Task IncrementViewCount()
+    {
+        try
+        {
+            await MangaClient.IncrementViewCountAsync(MangaId);
+        }
+        catch { /* Non-critical */ }
+    }
+
+    protected override void OnParametersSet()
+    {
+        _state.DisplayPageNumber = PageNumber;
+        _state.IsPageLoading = false;
+    }
+
+    private async Task LoadMangaMetadata()
+    {
+        // Check cache first for instant display
+        var cached = MangaTransferService.GetCachedManga(MangaId);
+        if (cached != null)
+        {
+            _state.Manga = cached;
+            _state.TotalPages = cached.TotalPages ?? 0;
+            _state.IsMangaLoading = false;
+            await InvokeAsync(StateHasChanged);
+
+            // Load pages (still needed even with cache)
+            await LoadPageList();
+
+            // Background refresh if stale
+            if (MangaTransferService.IsCacheStale(MangaId))
+            {
+                _ = RefreshMangaMetadataInBackground();
+            }
+            return;
+        }
+
+        // No cache - fetch from API with loading indicator
+        try
+        {
+            _state.IsMangaLoading = true;
+            await InvokeAsync(StateHasChanged);
+
+            // Get manga info from API
+            _state.Manga = await MangaClient.GetByIdAsync(MangaId, false);
+            if (_state.Manga != null)
+            {
+                _state.TotalPages = _state.Manga.TotalPages ?? 0;
+
+                // Cache the fetched manga
+                MangaTransferService.CacheManga(_state.Manga);
+            }
+
+            // Load pages
+            await LoadPageList();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[LoadMangaMetadata] ERROR: {ex.Message}");
+            if (_state.TotalPages == 0)
+            {
+                Snackbar.Add($"Error loading manga: {ex.Message}", Severity.Error);
+            }
+        }
+        finally
+        {
+            _state.IsMangaLoading = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RefreshMangaMetadataInBackground()
+    {
+        try
+        {
+            var freshManga = await MangaClient.GetByIdAsync(MangaId, false);
+            if (freshManga != null)
+            {
+                _state.Manga = freshManga;
+                _state.TotalPages = freshManga.TotalPages ?? 0;
+                MangaTransferService.CacheManga(freshManga);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception ex)
+        {
+            // Background refresh failed - we have cached data, just log it
+            Console.WriteLine($"[LoadMangaMetadata] Background refresh failed: {ex.Message}");
+        }
+    }
+
+    private async Task LoadPageList()
+    {
+        try
+        {
+            var pageList = await MangaClient.GetPagesAsync(MangaId);
+            if (pageList != null)
+            {
+                _state.TotalPages = pageList.TotalPages;
+                _state.PageList = pageList.Pages;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[LoadPageList] ERROR: {ex.Message}");
+        }
+    }
+
+    [JSInvokable]
+    public void SetUIState(bool visible)
+    {
+        if (_state.ShowUI != visible)
+        {
+            _state.ShowUI = visible;
+            StateHasChanged();
+        }
+    }
+
+    private string GetPageUrl(int p) =>
+    $"{_baseUrl}api/Manga/{MangaId}/page/{p}?v={_state.Manga?.ThumbnailLastModified?.Ticks ?? 0}";
+
+    private string GetFitClass()
+    {
+        var classes = new List<string>();
+        if (_state.Settings.FitToWidth) classes.Add("fit-width");
+        if (_state.Settings.FitToHeight) classes.Add("fit-height");
+        if (_state.Settings.StretchSmallPages) classes.Add("stretch");
+
+        return string.Join(" ", classes);
+    }
+
+    private string GetImageStyle()
+    {
+        var styles = new List<string>();
+        if (_state.Settings.CustomImageWidth.HasValue) styles.Add($"width: {_state.Settings.CustomImageWidth}px; max-width: none;");
+        if (_state.Settings.CustomImageHeight.HasValue) styles.Add($"height: {_state.Settings.CustomImageHeight}px; max-height: none;");
+
+        return string.Join(" ", styles);
+    }
+
+    private string GetMainStyle()
+    {
+        if (_state.Settings.MaxWidthPixels > 0)
+            return $"max-width: {_state.Settings.MaxWidthPixels}px; margin: 0 auto;";
+        return "";
+    }
+
+    private PageInfo? CurrentPage => _state.PageList?.FirstOrDefault(p => p.PageNumber == _state.DisplayPageNumber);
+
+    private PageInfo? DoublePageLeft
+    {
+        get
+        {
+            if (_state.PageList == null) return null;
+            if (_state.Settings.Direction == ReadingDirection.LeftToRight)
+            {
+                return _state.PageList.FirstOrDefault(p => p.PageNumber == _state.DisplayPageNumber + 1);
+            }
+            else
+            {
+                return _state.PageList.FirstOrDefault(p => p.PageNumber == _state.DisplayPageNumber);
+            }
+        }
+    }
+
+    private PageInfo? DoublePageRight
+    {
+        get
+        {
+            if (_state.PageList == null) return null;
+            if (_state.Settings.Direction == ReadingDirection.LeftToRight)
+            {
+                return _state.PageList.FirstOrDefault(p => p.PageNumber == _state.DisplayPageNumber);
+            }
+            else
+            {
+                return _state.PageList.FirstOrDefault(p => p.PageNumber == _state.DisplayPageNumber + 1);
+            }
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnKeyDown(string key)
+    {
+        if (key == "ArrowRight" || key == " ")
+        {
+            if (_state.Settings.Direction == ReadingDirection.LeftToRight)
+                await NavigateNext();
+            else
+                await NavigatePrev();
+        }
+        else if (key == "ArrowLeft")
+        {
+            if (_state.Settings.Direction == ReadingDirection.LeftToRight)
+                await NavigatePrev();
+            else
+                await NavigateNext();
+        }
+        else if (key == "f" || key == "F")
+            await ToggleFullscreen();
+        else if (key == "Escape")
+            NavigationManager.NavigateTo($"manga/{MangaId}");
+    }
+
+    [JSInvokable]
+    public async Task ToggleFullscreen()
+    {
+        if (OperatingSystem.IsBrowser())
+        {
+            var newState = !FullscreenMode;
+            await JSRuntime.InvokeVoidAsync("reader.toggleFullscreen", newState);
+        }
+    }
+
+    [JSInvokable]
+    public void OnFullscreenChanged(bool isFullscreen)
+    {
+        if (_state.Settings.FullscreenMode != isFullscreen)
+        {
+            _state.Settings.FullscreenMode = isFullscreen;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleZoneClick(bool isRight)
+    {
+        bool isNext = isRight;
+        if (_state.Settings.Direction == ReadingDirection.LeftToRight) isNext = !isNext;
+        if (_state.Settings.InvertClickZones) isNext = !isNext;
+
+        if (isNext) await NavigateNext();
+        else await NavigatePrev();
+    }
+
+    [JSInvokable]
+    public async Task NavigateNext()
+    {
+        var step = _state.Settings.Layout == ReaderLayoutMode.Double ? 2 : 1;
+        if (_state.TotalPages == 0 || _state.DisplayPageNumber < _state.TotalPages)
+        {
+            _state.DisplayPageNumber = Math.Min(_state.DisplayPageNumber + step, _state.TotalPages);
+            StateHasChanged(); // Instant local update
+            NavigateToPage(_state.DisplayPageNumber);
+        }
+        else
+            Snackbar.Add("End of manga", Severity.Info);
+
+        await Task.CompletedTask;
+    }
+
+    [JSInvokable]
+    public async Task NavigatePrev()
+    {
+        var step = _state.Settings.Layout == ReaderLayoutMode.Double ? 2 : 1;
+        if (_state.DisplayPageNumber > 1)
+        {
+            _state.DisplayPageNumber = Math.Max(_state.DisplayPageNumber - step, 1);
+            StateHasChanged(); // Instant local update
+            NavigateToPage(_state.DisplayPageNumber);
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private void NavigateToPage(int p)
+    {
+        if (p >= 1 && (_state.TotalPages == 0 || p <= _state.TotalPages))
+        {
+            if (Math.Abs(p - PageNumber) > 1)
+            {
+                _state.IsPageLoading = true;
+            }
+
+            // Trigger debounced progress save for authenticated users
+            if (_isAuthenticated && p != _lastSavedPage)
+            {
+                _progressSaveTimer?.Stop();
+                _progressSaveTimer?.Start();
+            }
+
+            NavigationManager.NavigateTo($"read/{MangaId}/{p}", replace: true);
+        }
+    }
+
+    private void ToggleUI()
+    {
+        _state.ShowUI = !_state.ShowUI;
+    }
+
+    private async Task ToggleReadingDirection()
+    {
+        _state.Settings.Direction = _state.Settings.Direction == ReadingDirection.RightToLeft
+            ? ReadingDirection.LeftToRight
+            : ReadingDirection.RightToLeft;
+
+        await DisplaySettingsService.SaveSettingsAsync(_state.Settings);
+
+        var directionText = _state.Settings.Direction == ReadingDirection.RightToLeft ? "Right to Left" : "Left to Right";
+        Snackbar.Add($"Reading direction: {directionText}", Severity.Info);
+
+        StateHasChanged();
+    }
+
+    private void OnPageLoaded()
+    {
+        _state.IsPageLoading = false;
+        StateHasChanged();
+    }
+
+    private void OnPageError()
+    {
+        _state.IsPageLoading = false;
+        Snackbar.Add($"Error loading page {PageNumber}", Severity.Error);
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && OperatingSystem.IsBrowser())
+        {
+            _objRef = DotNetObjectReference.Create(this);
+            await JSRuntime.InvokeVoidAsync("reader.registerListeners", _objRef, _state.Settings);
+
+            if (_state.Settings.WebtoonMode)
+            {
+                await JSRuntime.InvokeVoidAsync("reader.observePages", _objRef);
+            }
+
+            if (_state.Settings.WakeLockEnabled)
+            {
+                await JSRuntime.InvokeVoidAsync("reader.requestWakeLock");
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _uiTimer?.Dispose();
+
+        // Save any pending progress before disposing
+        _progressSaveTimer?.Stop();
+        _progressSaveTimer?.Dispose();
+        if (_isAuthenticated && _state.DisplayPageNumber != _lastSavedPage)
+        {
+            await SaveProgressAsync();
+        }
+
+        if (_objRef != null && OperatingSystem.IsBrowser())
+        {
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("reader.unregisterListeners");
+                await JSRuntime.InvokeVoidAsync("reader.releaseWakeLock");
+            }
+            catch (Exception ex) { Console.WriteLine($"Failed to unregister reader listeners: {ex.Message}"); }
+            _objRef.Dispose();
+        }
+    }
+
+    private async Task HandleWebtoonModeChange(bool enabled)
+    {
+        try
+        {
+            await DisplaySettingsService.SaveSettingsAsync(_state.Settings);
+
+            if (OperatingSystem.IsBrowser())
+            {
+                if (enabled)
+                {
+                    if (_state.PageList == null || _state.PageList.Count == 0)
+                    {
+                        await LoadPageList();
+                    }
+
+                    _objRef ??= DotNetObjectReference.Create(this);
+                    await JSRuntime.InvokeVoidAsync("reader.observePages", _objRef);
+                }
+                else
+                {
+                    await JSRuntime.InvokeVoidAsync("reader.unobservePages");
+                }
+            }
+
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[HandleWebtoonModeChange] ERROR: {ex.Message}");
+            Snackbar.Add($"Error saving Webtoon setting: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task HandleWakeLockChange(bool enabled)
+    {
+        try
+        {
+            await DisplaySettingsService.SaveSettingsAsync(_state.Settings);
+            if (OperatingSystem.IsBrowser())
+            {
+                if (enabled)
+                    await JSRuntime.InvokeVoidAsync("reader.requestWakeLock");
+                else
+                    await JSRuntime.InvokeVoidAsync("reader.releaseWakeLock");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[HandleWakeLockChange] JS Error: {ex.Message}");
+        }
+        finally
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    [JSInvokable]
+    public void UpdateActivePage(int pageNumber)
+    {
+        if (_state.DisplayPageNumber != pageNumber)
+        {
+            _state.DisplayPageNumber = pageNumber;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OpenSettings()
+    {
+        int currentW = 0;
+        int currentH = 0;
+        if (OperatingSystem.IsBrowser())
+        {
+            try
+            {
+                var dims = await JSRuntime.InvokeAsync<ImageDimensions>("reader.getImageDimensions");
+                currentW = dims.Width;
+                currentH = dims.Height;
+            }
+            catch { /* Ignore JS error if reader not ready */ }
+        }
+
+        var parameters = new DialogParameters<ReaderSettingsDialog>
+        {
+            { x => x.Settings, _state.Settings },
+            { x => x.CurrentWidth, currentW },
+            { x => x.CurrentHeight, currentH },
+            { x => x.OnSettingsChanged, EventCallback.Factory.Create<UserDisplaySettings>(this, HandleSettingsChanged) }
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<ReaderSettingsDialog>("Reader Settings", parameters, options);
+        await dialog.Result;
+    }
+
+    private record ImageDimensions(int Width, int Height);
+
+    private async Task HandleSettingsChanged(UserDisplaySettings newSettings)
+    {
+        _state.Settings = newSettings;
+
+        if (OperatingSystem.IsBrowser())
+        {
+            // Update JS state
+            await JSRuntime.InvokeVoidAsync("reader.updateSettings", _state.Settings);
+
+            // Handle mode changes that require JS re-init
+            if (_state.Settings.Layout == ReaderLayoutMode.LongStrip)
+            {
+                if (_state.PageList == null || _state.PageList.Count == 0) await LoadPageList();
+                await JSRuntime.InvokeVoidAsync("reader.observePages", _objRef);
+            }
+            else
+            {
+                await JSRuntime.InvokeVoidAsync("reader.unobservePages");
+            }
+
+            if (_state.Settings.WakeLockEnabled) await JSRuntime.InvokeVoidAsync("reader.requestWakeLock");
+            else await JSRuntime.InvokeVoidAsync("reader.releaseWakeLock");
+        }
+
+        StateHasChanged();
+    }
+
+    #region Reading Progress Tracking
+
+    private async Task LoadSavedProgressAsync()
+    {
+        try
+        {
+            _savedProgress = await ReadingProgressClient.GetProgressAsync(MangaId);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            // No saved progress - that's fine
+            _savedProgress = null;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[LoadSavedProgress] Error: {ex.Message}");
+        }
+    }
+
+    private async Task CheckResumePositionAsync()
+    {
+        if (!_isAuthenticated || _savedProgress == null) return;
+        if (PageNumber != 1) return;
+        if (_savedProgress.CurrentPage <= 1) return;
+
+        var result = await DialogService.ShowMessageBox(
+            "Resume Reading?",
+            $"You previously read up to page {_savedProgress.CurrentPage}. Would you like to continue from there?",
+            yesText: "Resume",
+            noText: "Start Over");
+
+        if (result == true)
+        {
+            NavigationManager.NavigateTo($"read/{MangaId}/{_savedProgress.CurrentPage}", replace: true);
+        }
+    }
+
+    private async Task SaveProgressAsync()
+    {
+        if (!_isAuthenticated) return;
+
+        var currentPage = _state.DisplayPageNumber;
+        if (currentPage == _lastSavedPage) return;
+
+        try
+        {
+            await ReadingProgressClient.UpdateProgressAsync(MangaId, new UpdateReadingProgressRequest
+            {
+                CurrentPage = currentPage
+            });
+            _lastSavedPage = currentPage;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[SaveProgress] Error: {ex.Message}");
+        }
+    }
+
+    #endregion
+
+    #region Chapter Navigation
+
+    private async Task LoadChapterNavigation()
+    {
+        try
+        {
+            _chapterGroup = await ChapterGroupClient.GetGroupForMangaAsync(MangaId);
+            if (_chapterGroup?.Chapters != null && _chapterGroup.Chapters.Any())
+            {
+                var ordered = _chapterGroup.Chapters.OrderBy(c => c.ChapterNumber).ToList();
+                var currentIndex = ordered.FindIndex(c => c.MangaId == MangaId);
+
+                if (currentIndex >= 0)
+                {
+                    _prevChapter = currentIndex > 0 ? ordered[currentIndex - 1] : null;
+                    _nextChapter = currentIndex < ordered.Count - 1 ? ordered[currentIndex + 1] : null;
+                }
+            }
+        }
+        catch (ApiException ex) when (ex.StatusCode == 404)
+        {
+            _chapterGroup = null;
+            _prevChapter = null;
+            _nextChapter = null;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[LoadChapterNavigation] Error: {ex.Message}");
+        }
+    }
+
+    private void NavigateToChapter(MangaChapterLinkDTO chapter)
+    {
+        NavigationManager.NavigateTo($"read/{chapter.MangaId}/1");
+    }
+
+    #endregion
+}

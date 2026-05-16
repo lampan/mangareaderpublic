@@ -1,0 +1,79 @@
+@model MangaReaderV3Web.Htmx.Models.MangaDto
+
+<article class="manga-card card bg-base-200 shadow-md hover:shadow-xl relative group">
+    <figure class="thumbnail-container relative">
+        <a href="@Url.Page("/Read", new { id = Model.MangaId, pageNum = 1 })" class="block w-full h-full" aria-label="Read @Model.Title">
+            <img src="@($"/api/Manga/thumbnail/{Model.MangaId}")"
+                 alt="@Model.Title"
+                 loading="lazy"
+                 class="bg-base-300"
+                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+            <div class="hidden items-center justify-center bg-base-300 w-full h-full">
+                <span class="material-icons text-4xl text-base-content/30">image</span>
+            </div>
+        </a>
+        <div class="absolute top-0 left-0 right-0 bg-gradient-to-b from-black/85 to-transparent p-2">
+            <a href="@Url.Page("/Read", new { id = Model.MangaId, pageNum = 1 })"
+               class="text-sm text-white font-semibold leading-tight line-clamp-2 hover:text-primary transition">
+                <span class="card-title text-sm leading-tight">@Model.Title</span>
+            </a>
+            @if (Model.MangaAuthors.Count > 0)
+            {
+                <span class="text-xs text-white/80 truncate block mt-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">@Model.MangaAuthors[0].AuthorName</span>
+            }
+        </div>
+        <div class="absolute bottom-2 right-2 flex gap-1">
+            @if (Context.Session.GetString("JwtToken") != null)
+            {
+                <button type="button"
+                        class="btn btn-ghost btn-xs btn-square text-error/80 hover:text-error hover:bg-black/30"
+                        onclick="openFavModal(@Model.MangaId)"
+                        aria-label="Add to favorites"
+                        data-testid="fav-button">
+                    <span class="material-icons" style="font-size:1rem">favorite_border</span>
+                </button>
+            }
+            <a href="@Url.Page("/Manga/Detail", new { id = Model.MangaId })"
+               class="btn btn-primary btn-xs"
+               data-testid="details-button">
+                Details
+            </a>
+        </div>
+        @if (Model.Category != null)
+        {
+            <div class="absolute bottom-2 left-2">
+                <span class="badge badge-sm badge-primary badge-outline bg-base-100/60 backdrop-blur-sm max-w-[140px] truncate">
+                    @Model.Category.CategoryName
+                </span>
+            </div>
+        }
+    </figure>
+
+    <!-- Tags below card (matching Blazor: first 3 + "+N more") -->
+    @if (Model.MangaTags.Count > 0)
+    {
+        <div class="px-3 py-2 flex flex-wrap gap-1 relative"
+             onmouseenter="showHoverPopover(@Model.MangaId)"
+             onmouseleave="hideHoverPopover(@Model.MangaId)"
+             hx-get="@Url.Page("/Manga/Index", "HoverCard", new { id = Model.MangaId })"
+             hx-trigger="mouseenter once delay:180ms"
+             hx-target="#hover-popover-@Model.MangaId"
+             hx-swap="innerHTML">
+            @foreach (var tag in Model.MangaTags.Take(3))
+            {
+                <span class="badge badge-xs badge-outline text-base-content/60">@tag.TagName</span>
+            }
+            @if (Model.MangaTags.Count > 3)
+            {
+                <span class="badge badge-xs badge-ghost text-base-content/40">+@(Model.MangaTags.Count - 3) more</span>
+            }
+            <div id="hover-popover-@Model.MangaId"
+                 data-hover-popover
+                 class="absolute z-50 top-full left-0 mt-2"
+                 style="display:none;"
+                 onmouseenter="showHoverPopover(@Model.MangaId)"
+                 onmouseleave="hideHoverPopover(@Model.MangaId)">
+            </div>
+        </div>
+    }
+</article>

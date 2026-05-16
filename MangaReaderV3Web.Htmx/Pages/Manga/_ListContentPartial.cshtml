@@ -1,0 +1,611 @@
+@model MangaReaderV3Web.Htmx.Pages.Manga.IndexModel
+
+@{
+    var sortKey = Model.SortParam;
+}
+
+<form id="manga-filter-form">
+    <input type="hidden" name="pageNumber" value="@Model.Result.PageNumber" />
+
+    <!-- Row 1: Full-width search bar -->
+    <div class="relative mb-4">
+        <span class="material-icons absolute left-4 top-1/2 -translate-y-1/2 text-base-content/40">search</span>
+        <input type="text"
+               id="manga-search-input"
+               name="search"
+               value="@Model.Search"
+               placeholder="Search manga..."
+               autocomplete="off"
+               autocapitalize="off"
+               autocorrect="off"
+               spellcheck="false"
+               class="input input-bordered w-full pl-12 pr-12 bg-base-200 h-12"
+               hx-get="@Url.Page("/Manga/Index")"
+               hx-trigger="input changed delay:300ms, search"
+               hx-target="#manga-results-content"
+               hx-select="#manga-results-content"
+               hx-select-oob="#clear-filters-container"
+               hx-replace-url="true"
+               hx-include="#manga-filter-form, #display-settings-inputs"
+               hx-vals='{"pageNumber": "1"}' />
+        <button type="button"
+                class="absolute right-3 top-1/2 -translate-y-1/2 btn btn-ghost btn-sm btn-circle"
+                onclick="document.getElementById('search-help-modal').showModal()"
+                title="Advanced search syntax">
+            <span class="material-icons text-lg text-base-content/40">help_outline</span>
+        </button>
+        <div id="search-suggestions-wrap"
+             class="absolute left-0 right-0 top-full mt-1 z-50 hidden">
+            <div id="search-suggestions"
+                 hx-get="@Url.Page("/Manga/Index", "Suggestions")"
+                 hx-trigger="input changed delay:180ms from:#manga-search-input, suggest-refresh"
+                 hx-target="this"
+                 hx-include="#manga-search-input"
+                 hx-vals='js:{ query: document.getElementById("manga-search-input")?.value || "" }'
+                 hx-swap="innerHTML">
+            </div>
+        </div>
+    </div>
+
+    <!-- Row 2: Grouped core controls -->
+    <div class="flex flex-col md:flex-row md:flex-wrap items-stretch md:items-end gap-2 mb-4">
+        <div class="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-end gap-2 bg-base-200/70 border border-base-content/10 rounded-box p-2 w-full md:w-auto">
+            <!-- Sort dropdown -->
+            <div class="form-control w-full sm:w-auto">
+                <label class="label py-0 pb-1">
+                    <span class="label-text text-xs text-base-content/50">Sort</span>
+                </label>
+                <select name="sortBy"
+                        class="select select-bordered select-sm bg-base-200 w-full sm:w-[138px]"
+                        hx-get="@Url.Page("/Manga/Index")"
+                        hx-trigger="change"
+                        hx-target="#manga-results-content"
+                        hx-select="#manga-results-content"
+                        hx-select-oob="#clear-filters-container"
+                        hx-push-url="true"
+                        hx-include="#manga-filter-form, #display-settings-inputs"
+                        hx-vals='{"pageNumber": "1"}'>
+                    <option value="dateAdded_desc" selected="@(sortKey == "dateAdded_desc")">Newest first</option>
+                    <option value="dateAdded_asc" selected="@(sortKey == "dateAdded_asc")">Oldest first</option>
+                    <option value="title_asc" selected="@(sortKey == "title_asc")">Title A-Z</option>
+                    <option value="title_desc" selected="@(sortKey == "title_desc")">Title Z-A</option>
+                    <option value="rating_desc" selected="@(sortKey == "rating_desc")">Rating</option>
+                    <option value="rating_asc" selected="@(sortKey == "rating_asc")">Rating (low)</option>
+                    <option value="lastViewed_desc" selected="@(sortKey == "lastViewed_desc")">Viewed</option>
+                    <option value="viewCount_desc" selected="@(sortKey == "viewCount_desc")">Most viewed</option>
+                    <option value="lastModified_desc" selected="@(sortKey == "lastModified_desc")">Modified (new)</option>
+                    <option value="lastModified_asc" selected="@(sortKey == "lastModified_asc")">Modified (old)</option>
+                </select>
+            </div>
+
+            <!-- Category filter (searchable autocomplete) -->
+            <div class="form-control relative w-full sm:w-auto" id="category-filter-wrap">
+                <label class="label py-0 pb-1 invisible">
+                    <span class="label-text text-xs">Category</span>
+                </label>
+                <input type="text"
+                       id="category-search-input"
+                       placeholder="Category"
+                       autocomplete="off"
+                       class="input input-bordered input-sm bg-base-200 w-full sm:w-[170px]"
+                       value="@(Model.CategoryId.HasValue ? Model.Categories.FirstOrDefault(c => c.Id == Model.CategoryId)?.Name ?? "" : "")"
+                       onfocus="showCategoryDropdown()"
+                       oninput="filterCategories(this.value)" />
+                <input type="hidden" name="categoryId" id="category-id-hidden" value="@Model.CategoryId"
+                       hx-get="@Url.Page("/Manga/Index")"
+                       hx-trigger="change"
+                       hx-target="#manga-results-content"
+                       hx-select="#manga-results-content"
+                       hx-select-oob="#clear-filters-container"
+                       hx-push-url="true"
+                       hx-include="#manga-filter-form, #display-settings-inputs"
+                       hx-vals='{"pageNumber": "1"}' />
+                @if (Model.CategoryId.HasValue)
+                {
+                    <button type="button"
+                            class="absolute right-2 bottom-1.5 btn btn-ghost btn-xs btn-circle"
+                            onclick="clearCategory()">
+                        <span class="material-icons text-sm">close</span>
+                    </button>
+                }
+                <div id="category-dropdown"
+                     class="hidden absolute z-50 top-full mt-1 w-full max-h-60 overflow-y-auto bg-base-300 rounded-box shadow-xl border border-base-content/10">
+                    <ul class="menu menu-sm p-1">
+                        @foreach (var category in Model.Categories)
+                        {
+                            <li>
+                                <a class="category-option text-sm @(Model.CategoryId == category.Id ? "active" : "")"
+                                   data-id="@category.Id"
+                                   data-name="@category.Name"
+                                   onclick="selectCategory(@category.Id, this.dataset.name)">
+                                    @category.Name
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Browse categories icon -->
+            <button type="button"
+                    class="btn btn-ghost btn-circle btn-sm mb-0.5"
+                    title="Browse categories"
+                    onclick="document.getElementById('category-search-input').focus()">
+                <span class="material-icons text-base-content/60">folder_open</span>
+            </button>
+
+            <!-- Category sort dropdown -->
+            <div class="form-control w-full sm:w-auto">
+                <label class="label py-0 pb-1">
+                    <span class="label-text text-xs text-base-content/50">Cat. Sort</span>
+                </label>
+                <select name="catSort"
+                        class="select select-bordered select-sm bg-base-200 w-full sm:w-[116px]"
+                        hx-get="@Url.Page("/Manga/Index")"
+                        hx-trigger="change"
+                        hx-target="#manga-results-content"
+                        hx-select="#manga-results-content"
+                        hx-select-oob="#clear-filters-container"
+                        hx-push-url="true"
+                        hx-include="#manga-filter-form, #display-settings-inputs"
+                        hx-vals='{"pageNumber": "1"}'>
+                    <option value="name_asc" selected="@(Model.CatSort == "name_asc")">Name A-Z</option>
+                    <option value="name_desc" selected="@(Model.CatSort == "name_desc")">Name Z-A</option>
+                    <option value="modified_desc" selected="@(Model.CatSort == "modified_desc" || string.IsNullOrEmpty(Model.CatSort))">Modified</option>
+                    <option value="created_desc" selected="@(Model.CatSort == "created_desc")">Newest</option>
+                </select>
+            </div>
+
+            <!-- Clear filters (re-swapped out-of-band on filter changes; see hx-select-oob below) -->
+            @{
+                var hasFilters = !string.IsNullOrEmpty(Model.Search)
+                                 || Model.CategoryId.HasValue
+                                 || sortKey != "lastModified_desc"
+                                 || (!string.IsNullOrEmpty(Model.CatSort) && Model.CatSort != "modified_desc");
+            }
+            <div id="clear-filters-container" class="contents">
+                @if (hasFilters)
+                {
+                    <a class="btn btn-outline btn-sm mb-0.5 w-full sm:w-auto"
+                       href="@Url.Page("/Manga/Index", new { pageSize = Model.PageSize, thumbScale = Model.ThumbScale, gridGap = Model.GridGap, cardWidth = Model.CardWidth })"
+                       id="clear-filters-btn"
+                       onclick="clearMangaListFiltersState()">
+                        <span class="material-icons text-sm">clear_all</span>
+                        Clear
+                    </a>
+                }
+            </div>
+        </div>
+
+        <!-- Display settings dropdown -->
+        <details class="dropdown">
+            <summary class="btn btn-outline btn-sm mb-0.5 self-end md:self-auto" title="Display settings">
+                <span class="material-icons text-sm">tune</span>
+                Display
+            </summary>
+            <div class="dropdown-content z-[100] menu p-4 shadow-xl bg-base-200 border border-base-content/10 rounded-box w-80 mt-1" id="display-settings-inputs">
+                <h3 class="font-bold text-sm mb-3 text-primary">Display Options</h3>
+                <div class="space-y-4">
+                    <div class="form-control">
+                        <label class="label py-0 pb-1">
+                            <span class="label-text text-xs text-base-content/60">Results per page</span>
+                        </label>
+                        <select name="pageSize"
+                                class="select select-bordered select-sm bg-base-200 w-full"
+                                hx-get="@Url.Page("/Manga/Index")"
+                                hx-trigger="change"
+                                hx-target="#manga-results-content"
+                                hx-select="#manga-results-content"
+                                hx-select-oob="#clear-filters-container"
+                                hx-push-url="true"
+                                hx-include="#manga-filter-form, #display-settings-inputs"
+                                hx-vals='{"pageNumber": "1"}'>
+                            <option value="12" selected="@(Model.PageSize == 12)">12</option>
+                            <option value="24" selected="@(Model.PageSize == 24)">24</option>
+                            <option value="48" selected="@(Model.PageSize == 48)">48</option>
+                            <option value="96" selected="@(Model.PageSize == 96)">96</option>
+                        </select>
+                    </div>
+
+                    <div class="form-control">
+                        <label class="label py-0 pb-1">
+                            <span class="label-text text-xs text-base-content/60">Card width (<span class="card-width-val">@Model.CardWidth</span> px)</span>
+                        </label>
+                        <input type="range"
+                               name="cardWidth"
+                               min="120"
+                               max="400"
+                               step="1"
+                               value="@Model.CardWidth"
+                               class="range range-secondary range-xs"
+                               hx-get="@Url.Page("/Manga/Index")"
+                               hx-trigger="change delay:120ms"
+                               hx-target="#manga-results-content"
+                               hx-select="#manga-results-content"
+                               hx-select-oob="#clear-filters-container"
+                               hx-push-url="true"
+                               hx-include="#manga-filter-form, #display-settings-inputs"
+                               hx-vals='{"pageNumber": "1"}'
+                               oninput="this.parentElement.querySelector('.card-width-val').innerText = this.value" />
+                    </div>
+
+                    <div class="form-control">
+                        <label class="label py-0 pb-1">
+                            <span class="label-text text-xs text-base-content/60">Thumbnail size (<span class="thumb-scale-val">@Model.ThumbScale</span>%)</span>
+                        </label>
+                        <input type="range"
+                               name="thumbScale"
+                               min="70"
+                               max="140"
+                               step="5"
+                               value="@Model.ThumbScale"
+                               class="range range-primary range-xs"
+                               hx-get="@Url.Page("/Manga/Index")"
+                               hx-trigger="change delay:120ms"
+                               hx-target="#manga-results-content"
+                               hx-select="#manga-results-content"
+                               hx-select-oob="#clear-filters-container"
+                               hx-push-url="true"
+                               hx-include="#manga-filter-form, #display-settings-inputs"
+                               hx-vals='{"pageNumber": "1"}'
+                               oninput="this.parentElement.querySelector('.thumb-scale-val').innerText = this.value" />
+                    </div>
+
+                    <div class="form-control">
+                        <label class="label py-0 pb-1">
+                            <span class="label-text text-xs text-base-content/60">Grid margin (<span class="grid-gap-val">@Model.GridGap</span> px)</span>
+                        </label>
+                        <input type="range"
+                               name="gridGap"
+                               min="8"
+                               max="32"
+                               step="2"
+                               value="@Model.GridGap"
+                               class="range range-xs"
+                               hx-get="@Url.Page("/Manga/Index")"
+                               hx-trigger="change delay:120ms"
+                               hx-target="#manga-results-content"
+                               hx-select="#manga-results-content"
+                               hx-select-oob="#clear-filters-container"
+                               hx-push-url="true"
+                               hx-include="#manga-filter-form, #display-settings-inputs"
+                               hx-vals='{"pageNumber": "1"}'
+                               oninput="this.parentElement.querySelector('.grid-gap-val').innerText = this.value" />
+                    </div>
+                </div>
+            </div>
+        </details>
+    </div>
+</form>
+
+<div id="manga-results-content">
+    <!-- Results count (centered, accent color, matching Blazor) -->
+    <div class="text-center text-sm text-primary/70 mb-2">
+        @if (Model.Result.TotalCount > 0)
+        {
+            <span>@Model.Result.TotalCount.ToString("N0") manga</span>
+        }
+        else
+        {
+            <span>No manga found</span>
+        }
+    </div>
+
+    <!-- Top pagination -->
+    @if (Model.Result.TotalPages > 1)
+    {
+        <partial name="Manga/_PaginationPartial" model="Model" />
+    }
+
+    <!-- Grid -->
+    <div id="manga-grid">
+        <partial name="Manga/_GridPartial" model="Model" />
+    </div>
+
+    <!-- Bottom pagination -->
+    @if (Model.Result.TotalPages > 1)
+    {
+        <partial name="Manga/_PaginationPartial" model="Model" />
+    }
+</div>
+
+<!-- Advanced Search Help Modal -->
+<dialog id="search-help-modal" class="modal">
+    <div class="modal-box bg-base-200 max-w-lg">
+        <h3 class="font-bold text-lg mb-4">Advanced Search Syntax</h3>
+        <div class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+            <div>
+                <code class="text-primary font-mono">artist:name</code>
+                <div class="text-base-content/60">Search by artist</div>
+            </div>
+            <div>
+                <code class="text-primary font-mono">female:tag</code>
+                <div class="text-base-content/60">Namespace (f:, l:)</div>
+            </div>
+            <div>
+                <code class="text-primary font-mono">-tag</code>
+                <div class="text-base-content/60">Exclude term</div>
+            </div>
+            <div>
+                <code class="text-primary font-mono">a ~ b</code>
+                <div class="text-base-content/60">OR logic</div>
+            </div>
+            <div>
+                <code class="text-primary font-mono">"phrase"</code>
+                <div class="text-base-content/60">Exact phrase</div>
+            </div>
+            <div>
+                <code class="text-primary font-mono">$tag</code>
+                <div class="text-base-content/60">Exact match</div>
+            </div>
+            <div>
+                <code class="text-primary font-mono">a* / b?</code>
+                <div class="text-base-content/60">Wildcards</div>
+            </div>
+            <div>
+                <code class="text-primary font-mono">pages:&gt;10</code>
+                <div class="text-base-content/60">Page count filter</div>
+            </div>
+        </div>
+        <div class="modal-action">
+            <form method="dialog">
+                <button class="btn">Close</button>
+            </form>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop">
+        <button>close</button>
+    </form>
+</dialog>
+
+<!-- Category search JS -->
+<script>
+    // Scope the saved-filter state to the current authenticated user so it doesn't leak
+    // across logins (and so the legacy unscoped key from earlier versions is wiped).
+    (function () {
+        var user = (@Html.Raw(System.Text.Json.JsonSerializer.Serialize(User.Identity?.Name ?? "anon")));
+        window.__mangaListStateKey = 'htmx_manga_list_state_v2:' + user;
+        try { localStorage.removeItem('htmx_manga_list_state_v1'); } catch (e) {}
+    })();
+    window.__mangaListStateParams = window.__mangaListStateParams || ['search', 'sortBy', 'pageNumber', 'pageSize', 'thumbScale', 'gridGap', 'cardWidth', 'categoryId', 'catSort'];
+
+    function hasAnyMangaListQueryParam() {
+        const params = new URLSearchParams(window.location.search || '');
+        return window.__mangaListStateParams.some(k => params.has(k));
+    }
+
+    function readMangaListState() {
+        try {
+            const raw = localStorage.getItem(window.__mangaListStateKey);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === 'object' ? parsed : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function saveMangaListStateFromForm() {
+        const form = document.getElementById('manga-filter-form');
+        if (!form) return;
+        const fd = new FormData(form);
+        // Also capture display settings that live outside the form in the modal.
+        document.querySelectorAll('#display-settings-inputs [name]').forEach(function(el) {
+            if (el.name && el.value != null && String(el.value).length > 0) {
+                fd.set(el.name, el.value);
+            }
+        });
+        const state = { ...(readMangaListState() || {}) };
+        window.__mangaListStateParams.forEach(k => {
+            const value = fd.get(k);
+            if (value !== null && value !== undefined && String(value).length > 0) {
+                state[k] = String(value);
+            }
+        });
+        localStorage.setItem(window.__mangaListStateKey, JSON.stringify(state));
+    }
+
+    function clearMangaListState() {
+        localStorage.removeItem(window.__mangaListStateKey);
+    }
+
+    function clearMangaListFiltersState() {
+        const state = readMangaListState() || {};
+        delete state.search;
+        delete state.sortBy;
+        delete state.pageNumber;
+        delete state.categoryId;
+        delete state.catSort;
+
+        if (Object.keys(state).length === 0) {
+            localStorage.removeItem(window.__mangaListStateKey);
+            return;
+        }
+
+        localStorage.setItem(window.__mangaListStateKey, JSON.stringify(state));
+    }
+
+    function runWhenHtmxReady(action) {
+        if (window.htmx) {
+            action();
+            return;
+        }
+        const onReady = () => {
+            if (!window.htmx) return;
+            action();
+        };
+        window.addEventListener('load', onReady, { once: true });
+        document.addEventListener('htmx:load', onReady, { once: true });
+    }
+
+    function restoreMangaListStateIfNeeded() {
+        if (window.__htmxMangaStateRestoreAttempted) return;
+        window.__htmxMangaStateRestoreAttempted = true;
+
+        if (hasAnyMangaListQueryParam()) return;
+        const state = readMangaListState();
+        if (!state) return;
+
+        // If we only have defaults, skip restore fetch.
+        const meaningful = Object.keys(state).filter(k => state[k] && String(state[k]).length > 0);
+        if (meaningful.length === 0) return;
+
+        runWhenHtmxReady(() => {
+            window.htmx.ajax('GET', '@Url.Page("/Manga/Index")', {
+                target: '#manga-list-content',
+                swap: 'innerHTML',
+                values: state,
+                pushURL: true
+            });
+        });
+    }
+
+    function showCategoryDropdown() {
+        document.getElementById('category-dropdown').classList.remove('hidden');
+    }
+
+    function filterCategories(query) {
+        const items = document.querySelectorAll('.category-option');
+        const q = query.toLowerCase();
+        items.forEach(item => {
+            const name = item.dataset.name.toLowerCase();
+            item.closest('li').style.display = name.includes(q) ? '' : 'none';
+        });
+        showCategoryDropdown();
+    }
+
+    function selectCategory(id, name) {
+        document.getElementById('category-search-input').value = name;
+        document.getElementById('category-id-hidden').value = id;
+        document.getElementById('category-dropdown').classList.add('hidden');
+        if (window.htmx) window.htmx.trigger(document.querySelector('[name="categoryId"]'), 'change');
+    }
+
+    function clearCategory() {
+        document.getElementById('category-search-input').value = '';
+        document.getElementById('category-id-hidden').value = '';
+        document.getElementById('category-dropdown').classList.add('hidden');
+        if (window.htmx) window.htmx.trigger(document.querySelector('[name="categoryId"]'), 'change');
+    }
+
+    if (!window.__htmxMangaListDocListenersBound) {
+        window.__htmxMangaListDocListenersBound = true;
+
+        document.addEventListener('click', function(e) {
+            const wrap = document.getElementById('category-filter-wrap');
+            if (wrap && !wrap.contains(e.target)) {
+                document.getElementById('category-dropdown')?.classList.add('hidden');
+            }
+        });
+
+        document.addEventListener('input', function (e) {
+            if (e.target?.id !== 'manga-search-input') return;
+            const value = e.target.value ?? '';
+            if (value.trim().length < 2) {
+                hideSearchSuggestions();
+                return;
+            }
+            showSearchSuggestions();
+        });
+
+        document.addEventListener('click', function (e) {
+            const wrap = document.getElementById('search-suggestions-wrap');
+            const input = document.getElementById('manga-search-input');
+            if (!wrap || !input) return;
+            if (!wrap.contains(e.target) && !input.contains(e.target)) {
+                hideSearchSuggestions();
+            }
+        });
+
+        // Persist current list state whenever a list request is about to fire.
+        document.addEventListener('htmx:configRequest', function (e) {
+            const target = e.detail?.target;
+            const requestPath = (e.detail?.path || '').toLowerCase();
+            if (!(target instanceof Element) || (target.id !== 'manga-list-content' && target.id !== 'manga-results-content')) return;
+            if (!requestPath.includes('/manga/index')) return;
+
+            const params = e.detail?.parameters || {};
+            const state = {};
+            window.__mangaListStateParams.forEach(k => {
+                const value = params[k];
+                if (value !== undefined && value !== null && String(value).length > 0) {
+                    state[k] = String(value);
+                }
+            });
+            localStorage.setItem(window.__mangaListStateKey, JSON.stringify(state));
+        });
+
+        document.addEventListener('htmx:afterSwap', function (e) {
+            if (e.target?.id === 'search-suggestions') {
+                const suggestions = e.target.querySelector('li');
+                if (!suggestions) hideSearchSuggestions();
+                return;
+            }
+            if (e.target?.id === 'manga-list-content') {
+                refreshSearchSuggestionsIfTyping();
+            }
+        });
+    }
+
+    function applySearchSuggestion(searchTerm) {
+        const input = document.getElementById('manga-search-input');
+        if (!input) return;
+        input.value = replaceLastSearchToken(input.value, searchTerm) + ' ';
+        hideSearchSuggestions();
+        if (window.htmx) window.htmx.trigger(input, 'search');
+    }
+
+    function replaceLastSearchToken(current, suggestion) {
+        const trimmed = (current || '').trimEnd();
+        if (!trimmed) return suggestion;
+        const lastSpace = trimmed.lastIndexOf(' ');
+        if (lastSpace < 0) return suggestion;
+        return trimmed.substring(0, lastSpace + 1) + suggestion;
+    }
+
+    function hideSearchSuggestions() {
+        document.getElementById('search-suggestions-wrap')?.classList.add('hidden');
+    }
+
+    function showSearchSuggestions() {
+        document.getElementById('search-suggestions-wrap')?.classList.remove('hidden');
+    }
+
+    function refreshSearchSuggestionsIfTyping() {
+        const input = document.getElementById('manga-search-input');
+        const suggestions = document.getElementById('search-suggestions');
+        if (!input || !suggestions) return;
+        const value = input.value ?? '';
+        const isTypingInSearch = document.activeElement === input;
+        if (!isTypingInSearch || value.trim().length < 2) {
+            hideSearchSuggestions();
+            return;
+        }
+        showSearchSuggestions();
+        if (window.htmx) window.htmx.trigger(suggestions, 'suggest-refresh');
+    }
+
+    window.__hoverHideTimers = window.__hoverHideTimers || {};
+    function showHoverPopover(mangaId) {
+        const key = String(mangaId);
+        if (window.__hoverHideTimers[key]) {
+            clearTimeout(window.__hoverHideTimers[key]);
+            window.__hoverHideTimers[key] = null;
+        }
+        const el = document.getElementById(`hover-popover-${mangaId}`);
+        if (el) el.style.display = 'block';
+    }
+
+    function hideHoverPopover(mangaId) {
+        const key = String(mangaId);
+        if (window.__hoverHideTimers[key]) clearTimeout(window.__hoverHideTimers[key]);
+        window.__hoverHideTimers[key] = setTimeout(() => {
+            const el = document.getElementById(`hover-popover-${mangaId}`);
+            if (el) el.style.display = 'none';
+        }, 220);
+    }
+
+    restoreMangaListStateIfNeeded();
+    saveMangaListStateFromForm();
+    refreshSearchSuggestionsIfTyping();
+</script>

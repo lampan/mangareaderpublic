@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: MangaReaderV3API/Dockerfile
+    ports:
+      - "8090:8080"
+      - "8091:8081"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=mangareader;Username=mangauser;Password=mangapassword
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - manga_data:/app/data
+
+  postgres:
+    build:
+      context: .
+      dockerfile: Docker/postgres/Dockerfile
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=mangauser
+      - POSTGRES_PASSWORD=mangapassword
+      - POSTGRES_DB=mangareader
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U mangauser -d mangareader" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./Scripts:/docker-entrypoint-initdb.d
+
+volumes:
+  manga_data:
+  postgres_data:

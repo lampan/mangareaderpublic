@@ -1,0 +1,210 @@
+@using MangaReaderV3Web.Generated
+@using MangaReaderV3Web.BlazorApp.Client.Models
+@using System.Net.Http.Json
+@inject IHttpClientFactory HttpClientFactory
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.Folder" Class="mr-2" />
+            Browse Categories
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @* Search and Sort Controls *@
+            <MudGrid>
+                <MudItem xs="12" sm="8">
+                    <MudTextField @bind-Value="_searchQuery" Label="Search categories"
+                                  Variant="Variant.Outlined" Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search"
+                                  Immediate="true" DebounceInterval="300"
+                                  OnDebounceIntervalElapsed="@(async () => await LoadCategoriesAsync(1))"
+                                  data-testid="category-browser-search" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudSelect T="string" Value="_sortBy" Label="Sort by"
+                               Variant="Variant.Outlined"
+                               ValueChanged="@OnSortChanged"
+                               data-testid="category-browser-sort">
+                        <MudSelectItem Value="@("name_asc")">Name A-Z</MudSelectItem>
+                        <MudSelectItem Value="@("name_desc")">Name Z-A</MudSelectItem>
+                        <MudSelectItem Value="@("modified_desc")">Recently Modified</MudSelectItem>
+                        <MudSelectItem Value="@("created_desc")">Recently Created</MudSelectItem>
+                    </MudSelect>
+                </MudItem>
+            </MudGrid>
+
+            @* Results Info *@
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                @if (_loading)
+                {
+                    <text>Loading...</text>
+                }
+                else
+                {
+                    <text>Showing @((_page - 1) * _pageSize + 1)-@Math.Min(_page * _pageSize, _totalCount) of @_totalCount categories</text>
+                }
+            </MudText>
+
+            @* Category Table *@
+            <MudTable Items="@_categories" Hover="true" Dense="true" Striped="true"
+                      Loading="@_loading" LoadingProgressColor="Color.Primary"
+                      Height="400px" FixedHeader="true"
+                      data-testid="category-browser-table">
+                <HeaderContent>
+                    <MudTh>Name</MudTh>
+                    <MudTh Style="width: 150px;">Last Modified</MudTh>
+                    <MudTh Style="width: 100px;">Action</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Name">
+                        <MudText Typo="Typo.body2">@context.CategoryName</MudText>
+                    </MudTd>
+                    <MudTd DataLabel="Last Modified">
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">
+                            @context.LastModified.ToString("yyyy-MM-dd HH:mm")
+                        </MudText>
+                    </MudTd>
+                    <MudTd DataLabel="Action">
+                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
+                                   OnClick="@(() => SelectCategory(context))"
+                                   data-testid="select-category-btn">
+                            Select
+                        </MudButton>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4">
+                        No categories found matching your search.
+                    </MudText>
+                </NoRecordsContent>
+            </MudTable>
+
+            @* Pagination *@
+            <div class="d-flex justify-center align-center gap-4">
+                <MudIconButton Icon="@Icons.Material.Filled.FirstPage" Disabled="@(_page <= 1 || _loading)"
+                               OnClick="@(() => LoadCategoriesAsync(1))" data-testid="first-page-btn" />
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Disabled="@(_page <= 1 || _loading)"
+                               OnClick="@(() => LoadCategoriesAsync(_page - 1))" data-testid="prev-page-btn" />
+                <MudText Typo="Typo.body2">Page @_page of @_totalPages</MudText>
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" Disabled="@(_page >= _totalPages || _loading)"
+                               OnClick="@(() => LoadCategoriesAsync(_page + 1))" data-testid="next-page-btn" />
+                <MudIconButton Icon="@Icons.Material.Filled.LastPage" Disabled="@(_page >= _totalPages || _loading)"
+                               OnClick="@(() => LoadCategoriesAsync(_totalPages))" data-testid="last-page-btn" />
+            </div>
+
+            @* Page Size Selection *@
+            <div class="d-flex justify-center">
+                <MudSelect T="int" Value="_pageSize" Label="Items per page" Variant="Variant.Outlined"
+                           Style="width: 150px;" Dense="true"
+                           ValueChanged="@OnPageSizeChanged">
+                    <MudSelectItem Value="25">25</MudSelectItem>
+                    <MudSelectItem Value="50">50</MudSelectItem>
+                    <MudSelectItem Value="100">100</MudSelectItem>
+                    <MudSelectItem Value="200">200</MudSelectItem>
+                </MudSelect>
+            </div>
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" data-testid="cancel-btn">Cancel</MudButton>
+        @if (AllowClear)
+        {
+            <MudButton Color="Color.Secondary" OnClick="ClearSelection" data-testid="clear-btn">Clear Filter</MudButton>
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+
+    [Parameter] public int? CurrentCategoryId { get; set; }
+    [Parameter] public bool AllowClear { get; set; } = true;
+
+    private List<CategoryDTO> _categories = new();
+    private bool _loading = true;
+    private string _searchQuery = "";
+    private string _sortBy = "name_asc";
+    private int _page = 1;
+    private int _pageSize = 50;
+    private int _totalCount;
+    private int _totalPages;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategoriesAsync(1);
+    }
+
+    private async Task LoadCategoriesAsync(int page)
+    {
+        _loading = true;
+        _page = page;
+        StateHasChanged();
+
+        try
+        {
+            var httpClient = HttpClientFactory.CreateClient("MangaApi");
+            var encodedQuery = Uri.EscapeDataString(_searchQuery ?? "");
+            var url = $"api/Manga/categories/paged?query={encodedQuery}&page={_page}&pageSize={_pageSize}&sortBy={_sortBy}";
+
+            var response = await httpClient.GetFromJsonAsync<PagedCategoryResult>(url);
+
+            if (response != null)
+            {
+                _categories = response.Items;
+                _totalCount = response.TotalCount;
+                _totalPages = response.TotalPages;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading categories: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnSortChanged(string value)
+    {
+        _sortBy = value;
+        await LoadCategoriesAsync(1);
+    }
+
+    private async Task OnPageSizeChanged(int value)
+    {
+        _pageSize = value;
+        await LoadCategoriesAsync(1);
+    }
+
+    private void SelectCategory(CategoryDTO category)
+    {
+        MudDialog.Close(DialogResult.Ok(new CategorySelection
+        {
+            Id = category.CategoryId,
+            Name = category.CategoryName,
+            CreatedAt = category.CreatedAt,
+            LastModified = category.LastModified
+        }));
+    }
+
+    private void ClearSelection()
+    {
+        MudDialog.Close(DialogResult.Ok<CategorySelection?>(null));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private class PagedCategoryResult
+    {
+        public List<CategoryDTO> Items { get; set; } = new();
+        public int TotalCount { get; set; }
+        public int PageNumber { get; set; }
+        public int PageSize { get; set; }
+        public int TotalPages { get; set; }
+    }
+}

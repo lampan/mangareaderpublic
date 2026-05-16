@@ -1,0 +1,50 @@
+@model List<MangaReaderV3Web.Htmx.Models.SearchSuggestionDto>
+
+@if (Model.Count == 0)
+{
+    <div class="hidden"></div>
+}
+else
+{
+    var grouped = Model
+        .Take(20)
+        .GroupBy(s => s.Type)
+        .OrderBy(g => g.Key);
+
+    <div class="bg-base-200 rounded-box shadow-xl border border-base-content/10 p-1 w-full">
+        @foreach (var group in grouped)
+        {
+            <div class="px-2 py-1 text-xs uppercase tracking-wide text-base-content/50">
+                @(group.Key switch
+                {
+                    "tag" => "Tags",
+                    "artist" => "Artists",
+                    "author" => "Authors",
+                    "series" => "Series",
+                    "group" => "Groups",
+                    "character" => "Characters",
+                    "parody" => "Parodies",
+                    _ => group.Key
+                })
+            </div>
+            <ul class="menu menu-sm w-full">
+                @foreach (var suggestion in group)
+                {
+                    <li>
+                        <button type="button"
+                                class="text-left normal-case"
+                                onclick="applySearchSuggestion('@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(suggestion.SearchTerm))')">
+                            <div class="flex items-center justify-between gap-2 w-full">
+                                <span class="truncate">@suggestion.Value</span>
+                                @if (suggestion.Count.HasValue)
+                                {
+                                    <span class="badge badge-xs badge-outline">@suggestion.Count.Value</span>
+                                }
+                            </div>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+}

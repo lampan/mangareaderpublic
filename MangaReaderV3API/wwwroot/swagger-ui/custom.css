@@ -1,0 +1,137 @@
+/* Custom Swagger UI styling */
+:root {
+    --main-color: #3f51b5;
+    --secondary-color: #ff4081;
+    --header-bg: #2c3e50;
+    --header-text: white;
+    --sidebar-bg: #f8f9fa;
+    --sidebar-text: #333;
+    --content-bg: white;
+    --content-text: #333;
+    --border-color: #e0e0e0;
+}
+
+/* Header styling */
+.swagger-ui .topbar {
+    background-color: var(--header-bg);
+    padding: 15px 0;
+}
+
+.swagger-ui .topbar .download-url-wrapper .select-label {
+    color: var(--header-text);
+}
+
+.swagger-ui .topbar .download-url-wrapper input[type=text] {
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+}
+
+/* Info section */
+.swagger-ui .info {
+    margin: 30px 0;
+}
+
+.swagger-ui .info .title {
+    color: var(--main-color);
+    font-size: 36px;
+    font-weight: 600;
+}
+
+.swagger-ui .info .description {
+    font-size: 16px;
+    line-height: 1.6;
+}
+
+/* Operations */
+.swagger-ui .opblock {
+    margin: 0 0 15px;
+    border-radius: 6px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+    border: none;
+}
+
+.swagger-ui .opblock .opblock-summary {
+    padding: 10px 20px;
+}
+
+.swagger-ui .opblock .opblock-summary-method {
+    border-radius: 4px;
+    font-weight: 600;
+    min-width: 80px;
+    text-align: center;
+}
+
+.swagger-ui .opblock-tag {
+    font-size: 20px;
+    font-weight: 600;
+    margin: 20px 0 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-color);
+}
+
+/* Models */
+.swagger-ui .model-box {
+    background-color: var(--sidebar-bg);
+    border-radius: 4px;
+    padding: 10px;
+}
+
+.swagger-ui .model-title {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+/* Buttons */
+.swagger-ui .btn {
+    border-radius: 4px;
+    font-weight: 500;
+    padding: 8px 16px;
+    transition: all 0.3s ease;
+}
+
+.swagger-ui .btn.execute {
+    background-color: var(--main-color);
+}
+
+.swagger-ui .btn.execute:hover {
+    background-color: var(--main-color);
+    opacity: 0.9;
+}
+
+/* Response section */
+.swagger-ui .responses-table {
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.swagger-ui .response-col_status {
+    font-weight: 600;
+}
+
+/* Authorize button */
+.swagger-ui .auth-wrapper .authorize {
+    color: var(--main-color);
+    border-color: var(--main-color);
+}
+
+.swagger-ui .auth-wrapper .authorize svg {
+    fill: var(--main-color);
+}
+
+/* Schema styling */
+.swagger-ui .model-box {
+    background-color: #f8f9fa;
+    border-radius: 4px;
+}
+
+/* Make the UI more responsive */
+@media (max-width: 768px) {
+    .swagger-ui .opblock .opblock-summary {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    
+    .swagger-ui .opblock .opblock-summary-method {
+        margin-bottom: 10px;
+    }
+} 

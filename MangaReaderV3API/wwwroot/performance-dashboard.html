@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MangaReader Performance Dashboard</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1, h2, h3 {
+            color: #333;
+        }
+        .card {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .metric {
+            margin-bottom: 10px;
+        }
+        .metric-name {
+            font-weight: bold;
+        }
+        .metric-value {
+            float: right;
+        }
+        .chart-container {
+            height: 300px;
+            margin-bottom: 30px;
+        }
+        pre {
+            background-color: #f5f5f5;
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+        .navbar {
+            background-color: #333;
+            color: white;
+            padding: 10px 20px;
+            margin-bottom: 20px;
+            border-radius: 4px;
+        }
+        .navbar a {
+            color: white;
+            text-decoration: none;
+            margin-right: 15px;
+        }
+        .navbar a:hover {
+            text-decoration: underline;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        tr:hover {
+            background-color: #f5f5f5;
+        }
+        .loading {
+            text-align: center;
+            padding: 20px;
+            font-style: italic;
+            color: #666;
+        }
+        .error {
+            color: #d9534f;
+            padding: 10px;
+            background-color: #f9f2f2;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+        .dashboard-links {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 4px;
+        }
+        .dashboard-links a {
+            display: inline-block;
+            margin-right: 15px;
+            padding: 8px 16px;
+            background-color: #007bff;
+            color: white;
+            text-decoration: none;
+            border-radius: 4px;
+        }
+        .dashboard-links a:hover {
+            background-color: #0069d9;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="navbar">
+        <a href="/">Home</a>
+        <a href="/api-docs">API Documentation</a>
+        <a href="/api-docs/redoc">ReDoc</a>
+        <a href="/performance-dashboard.html">Performance Dashboard</a>
+        <a href="/ts-client-demo.html">TypeScript Client Demo</a>
+    </div>
+
+    <h1>MangaReader Performance Dashboard</h1>
+
+    <div class="dashboard-links">
+        <h2>API Resources</h2>
+        <a href="/api/TypeScriptClient/download">Download TypeScript Client</a>
+        <a href="/api/TypeScriptClient/instructions">Client Generation Instructions</a>
+        <a href="/ts-client-demo.html">TypeScript Client Demo</a>
+        <a href="/api-docs">API Documentation (Swagger)</a>
+    </div>
+
+    <div class="card">
+        <h2>API Performance Summary</h2>
+        <div class="metrics">
+            <div class="metric">
+                <span class="metric-name">Total Requests:</span>
+                <span class="metric-value" id="totalRequests">Loading...</span>
+            </div>
+            <div class="metric">
+                <span class="metric-name">Average Response Time:</span>
+                <span class="metric-value" id="avgResponseTime">Loading...</span>
+            </div>
+            <div class="metric">
+                <span class="metric-name">Requests per Minute:</span>
+                <span class="metric-value" id="requestsPerMinute">Loading...</span>
+            </div>
+            <div class="metric">
+                <span class="metric-name">Error Rate:</span>
+                <span class="metric-value" id="errorRate">Loading...</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Response Time Trends</h2>
+        <div class="chart-container">
+            <canvas id="responseTimeChart"></canvas>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Endpoint Performance</h2>
+        <table id="endpointTable">
+            <thead>
+                <tr>
+                    <th>Endpoint</th>
+                    <th>Avg. Response Time (ms)</th>
+                    <th>Requests</th>
+                    <th>Success Rate</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td colspan="4" class="loading">Loading endpoint data...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h2>Recent Errors</h2>
+        <div id="errorsContainer" class="loading">
+            Loading error data...
+        </div>
+    </div>
+
+    <script>
+        // Sample data - in a real implementation, this would come from your API
+        const sampleData = {
+            totalRequests: 12458,
+            avgResponseTime: 127,
+            requestsPerMinute: 42,
+            errorRate: "0.8%",
+            timeSeriesData: {
+                labels: Array.from({length: 24}, (_, i) => `${i}:00`),
+                responseTime: Array.from({length: 24}, () => Math.floor(Math.random() * 200) + 50),
+                requests: Array.from({length: 24}, () => Math.floor(Math.random() * 100))
+            },
+            endpoints: [
+                { name: "GET /api/manga", avgResponseTime: 85, requests: 4532, successRate: "99.7%" },
+                { name: "GET /api/manga/{id}", avgResponseTime: 62, requests: 3217, successRate: "99.9%" },
+                { name: "POST /api/manga", avgResponseTime: 204, requests: 126, successRate: "98.4%" },
+                { name: "GET /api/chapters", avgResponseTime: 145, requests: 2891, successRate: "99.2%" },
+                { name: "GET /api/chapters/{id}", avgResponseTime: 73, requests: 1584, successRate: "99.8%" }
+            ],
+            errors: [
+                { time: "2023-03-16 04:23:15", endpoint: "POST /api/manga", errorCode: 500, message: "Database connection timeout" },
+                { time: "2023-03-16 03:17:42", endpoint: "GET /api/chapters/1452", errorCode: 404, message: "Chapter not found" },
+                { time: "2023-03-16 02:45:21", endpoint: "PUT /api/manga/334", errorCode: 400, message: "Invalid request format" }
+            ]
+        };
+
+        // Populate the dashboard with data
+        document.addEventListener("DOMContentLoaded", () => {
+            // Update summary metrics
+            document.getElementById("totalRequests").textContent = sampleData.totalRequests.toLocaleString();
+            document.getElementById("avgResponseTime").textContent = `${sampleData.avgResponseTime} ms`;
+            document.getElementById("requestsPerMinute").textContent = sampleData.requestsPerMinute;
+            document.getElementById("errorRate").textContent = sampleData.errorRate;
+
+            // Create the response time chart
+            const ctx = document.getElementById('responseTimeChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: sampleData.timeSeriesData.labels,
+                    datasets: [
+                        {
+                            label: 'Avg Response Time (ms)',
+                            data: sampleData.timeSeriesData.responseTime,
+                            borderColor: 'rgba(75, 192, 192, 1)',
+                            backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                            tension: 0.3,
+                            yAxisID: 'y'
+                        },
+                        {
+                            label: 'Requests',
+                            data: sampleData.timeSeriesData.requests,
+                            borderColor: 'rgba(54, 162, 235, 1)',
+                            backgroundColor: 'rgba(54, 162, 235, 0.2)',
+                            tension: 0.3,
+                            yAxisID: 'y1'
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            title: {
+                                display: true,
+                                text: 'Response Time (ms)'
+                            }
+                        },
+                        y1: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            grid: {
+                                drawOnChartArea: false
+                            },
+                            title: {
+                                display: true,
+                                text: 'Requests'
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Populate endpoint table
+            const tableBody = document.getElementById("endpointTable").querySelector("tbody");
+            tableBody.innerHTML = "";
+            sampleData.endpoints.forEach(endpoint => {
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>${endpoint.name}</td>
+                    <td>${endpoint.avgResponseTime}</td>
+                    <td>${endpoint.requests.toLocaleString()}</td>
+                    <td>${endpoint.successRate}</td>
+                `;
+                tableBody.appendChild(row);
+            });
+
+            // Populate errors
+            const errorsContainer = document.getElementById("errorsContainer");
+            if (sampleData.errors.length === 0) {
+                errorsContainer.innerHTML = "<p>No errors in the last 24 hours. 🎉</p>";
+            } else {
+                errorsContainer.innerHTML = "";
+                sampleData.errors.forEach(error => {
+                    const errorDiv = document.createElement("div");
+                    errorDiv.className = "error";
+                    errorDiv.innerHTML = `
+                        <strong>${error.time}</strong> - ${error.endpoint} (${error.errorCode})<br>
+                        ${error.message}
+                    `;
+                    errorsContainer.appendChild(errorDiv);
+                });
+            }
+        });
+    </script>
+</body>
+</html> 

@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 700">
+  <!-- Background -->
+  <rect width="800" height="700" fill="#f8f9fa" rx="10" ry="10" />
+  
+  <!-- Title -->
+  <text x="400" y="30" font-family="Arial" font-size="22" text-anchor="middle" font-weight="bold">API Request Processing Flow</text>
+  
+  <!-- Sequence Diagram -->
+  
+  <!-- Actors -->
+  <rect x="100" y="70" width="120" height="40" fill="#6c757d" rx="5" ry="5" />
+  <text x="160" y="95" font-family="Arial" font-size="14" text-anchor="middle" fill="white">Client</text>
+  
+  <rect x="290" y="70" width="120" height="40" fill="#007bff" rx="5" ry="5" />
+  <text x="350" y="95" font-family="Arial" font-size="14" text-anchor="middle" fill="white">Controller</text>
+  
+  <rect x="480" y="70" width="120" height="40" fill="#28a745" rx="5" ry="5" />
+  <text x="540" y="95" font-family="Arial" font-size="14" text-anchor="middle" fill="white">Repository</text>
+  
+  <rect x="670" y="70" width="120" height="40" fill="#fd7e14" rx="5" ry="5" />
+  <text x="730" y="95" font-family="Arial" font-size="14" text-anchor="middle" fill="white">Cache/Database</text>
+  
+  <!-- Lifelines -->
+  <line x1="160" y1="110" x2="160" y2="650" stroke="#6c757d" stroke-width="2" stroke-dasharray="5,5" />
+  <line x1="350" y1="110" x2="350" y2="650" stroke="#007bff" stroke-width="2" stroke-dasharray="5,5" />
+  <line x1="540" y1="110" x2="540" y2="650" stroke="#28a745" stroke-width="2" stroke-dasharray="5,5" />
+  <line x1="730" y1="110" x2="730" y2="650" stroke="#fd7e14" stroke-width="2" stroke-dasharray="5,5" />
+  
+  <!-- Request GET Manga -->
+  <rect x="150" y="140" width="20" height="40" fill="#6c757d" />
+  <line x1="170" y1="160" x2="340" y2="160" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="255" y="150" font-family="Arial" font-size="12" text-anchor="middle">GET /api/Manga/{id}</text>
+  
+  <!-- Controller activates -->
+  <rect x="340" y="160" width="20" height="160" fill="#007bff" />
+  
+  <!-- Controller calls Repository -->
+  <line x1="360" y1="180" x2="530" y2="180" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="445" y="170" font-family="Arial" font-size="12" text-anchor="middle">GetByIdAsync(id)</text>
+  
+  <!-- Repository activates -->
+  <rect x="530" y="180" width="20" height="120" fill="#28a745" />
+  
+  <!-- Repository checks cache -->
+  <line x1="550" y1="200" x2="720" y2="200" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="635" y="190" font-family="Arial" font-size="12" text-anchor="middle">GetFromCacheAsync(key)</text>
+  
+  <!-- Cache activates -->
+  <rect x="720" y="200" width="20" height="40" fill="#fd7e14" />
+  
+  <!-- Cache response -->
+  <line x1="720" y1="240" x2="550" y2="240" stroke="#333" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrowhead)" />
+  <text x="635" y="230" font-family="Arial" font-size="12" text-anchor="middle">Cache miss</text>
+  
+  <!-- Repository gets from database -->
+  <line x1="550" y1="260" x2="720" y2="260" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="635" y="250" font-family="Arial" font-size="12" text-anchor="middle">Query Database</text>
+  
+  <!-- Database activates -->
+  <rect x="720" y="260" width="20" height="40" fill="#fd7e14" />
+  
+  <!-- Database response -->
+  <line x1="720" y1="300" x2="550" y2="300" stroke="#333" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrowhead)" />
+  <text x="635" y="290" font-family="Arial" font-size="12" text-anchor="middle">Return entity</text>
+  
+  <!-- Repository response -->
+  <line x1="530" y1="320" x2="360" y2="320" stroke="#333" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrowhead)" />
+  <text x="445" y="310" font-family="Arial" font-size="12" text-anchor="middle">Return MangaDTO</text>
+  
+  <!-- Controller response -->
+  <line x1="340" y1="340" x2="170" y2="340" stroke="#333" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrowhead)" />
+  <text x="255" y="330" font-family="Arial" font-size="12" text-anchor="middle">HTTP 200 OK + JSON</text>
+  
+  <!-- Request Response -->
+  <rect x="150" y="340" width="20" height="40" fill="#6c757d" />
+  
+  <!-- Request POST Manga -->
+  <rect x="150" y="400" width="20" height="40" fill="#6c757d" />
+  <line x1="170" y1="420" x2="340" y2="420" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="255" y="410" font-family="Arial" font-size="12" text-anchor="middle">POST /api/Manga</text>
+  
+  <!-- Controller activates for creation -->
+  <rect x="340" y="420" width="20" height="180" fill="#007bff" />
+  
+  <!-- Controller calls Repository -->
+  <line x1="360" y1="440" x2="530" y2="440" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="445" y="430" font-family="Arial" font-size="12" text-anchor="middle">CreateAsync(manga)</text>
+  
+  <!-- Repository activates for creation -->
+  <rect x="530" y="440" width="20" height="140" fill="#28a745" />
+  
+  <!-- Repository saves to database -->
+  <line x1="550" y1="460" x2="720" y2="460" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="635" y="450" font-family="Arial" font-size="12" text-anchor="middle">Begin Transaction</text>
+  
+  <!-- Database activates for transaction -->
+  <rect x="720" y="460" width="20" height="100" fill="#fd7e14" />
+  
+  <!-- Repository adds entity -->
+  <line x1="550" y1="480" x2="720" y2="480" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="635" y="470" font-family="Arial" font-size="12" text-anchor="middle">Insert Manga + Relations</text>
+  
+  <!-- Repository commits -->
+  <line x1="550" y1="500" x2="720" y2="500" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="635" y="490" font-family="Arial" font-size="12" text-anchor="middle">Commit Transaction</text>
+  
+  <!-- Repository updates cache -->
+  <line x1="550" y1="520" x2="720" y2="520" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="635" y="510" font-family="Arial" font-size="12" text-anchor="middle">Update Cache</text>
+  
+  <!-- Database commit response -->
+  <line x1="720" y1="560" x2="550" y2="560" stroke="#333" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrowhead)" />
+  <text x="635" y="550" font-family="Arial" font-size="12" text-anchor="middle">Transaction Complete</text>
+  
+  <!-- Repository response -->
+  <line x1="530" y1="580" x2="360" y2="580" stroke="#333" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrowhead)" />
+  <text x="445" y="570" font-family="Arial" font-size="12" text-anchor="middle">Return Created Entity</text>
+  
+  <!-- Controller response -->
+  <line x1="340" y1="600" x2="170" y2="600" stroke="#333" stroke-width="1.5" stroke-dasharray="4,4" marker-end="url(#arrowhead)" />
+  <text x="255" y="590" font-family="Arial" font-size="12" text-anchor="middle">HTTP 201 Created + JSON</text>
+  
+  <!-- Request Complete -->
+  <rect x="150" y="600" width="20" height="40" fill="#6c757d" />
+  
+  <!-- Arrow Definition -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#333" />
+    </marker>
+  </defs>
+  
+  <!-- Notes -->
+  <rect x="50" y="200" width="90" height="50" fill="#fff3cd" rx="3" ry="3" stroke="#ffc107" stroke-width="1" />
+  <text x="95" y="225" font-family="Arial" font-size="10" text-anchor="middle">Cache check for</text>
+  <text x="95" y="240" font-family="Arial" font-size="10" text-anchor="middle">performance</text>
+  
+  <rect x="620" y="360" width="100" height="50" fill="#d1e7dd" rx="3" ry="3" stroke="#20c997" stroke-width="1" />
+  <text x="670" y="385" font-family="Arial" font-size="10" text-anchor="middle">Transaction ensures</text>
+  <text x="670" y="400" font-family="Arial" font-size="10" text-anchor="middle">data consistency</text>
+</svg>

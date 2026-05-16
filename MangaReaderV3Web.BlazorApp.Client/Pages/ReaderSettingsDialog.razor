@@ -1,0 +1,174 @@
+@using MangaReaderV3Web.BlazorApp.Client.Models
+@inject IDisplaySettingsService DisplaySettingsService
+
+<MudDialog>
+    <DialogContent>
+        <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
+            <MudTabPanel Text="Layout" Icon="@Icons.Material.Filled.Dashboard">
+                <MudText Typo="Typo.subtitle1" Class="mb-2">Page Display Style</MudText>
+                <MudToggleGroup T="ReaderLayoutMode" Value="@Settings.Layout" ValueChanged="OnLayoutChanged"
+                    SelectionMode="SelectionMode.SingleSelection" Color="Color.Primary" CheckMark="false"
+                    FixedContent="true">
+                    <MudToggleItem Value="@ReaderLayoutMode.Single">
+                        <div class="d-flex flex-column align-center pa-2">
+                            <MudIcon Icon="@Icons.Material.Filled.Description" />
+                            <MudText Typo="Typo.caption">Single</MudText>
+                        </div>
+                    </MudToggleItem>
+                    <MudToggleItem Value="@ReaderLayoutMode.Double">
+                        <div class="d-flex flex-column align-center pa-2">
+                            <MudIcon Icon="@Icons.Material.Filled.MenuBook" />
+                            <MudText Typo="Typo.caption">Double</MudText>
+                        </div>
+                    </MudToggleItem>
+                    <MudToggleItem Value="@ReaderLayoutMode.LongStrip">
+                        <div class="d-flex flex-column align-center pa-2">
+                            <MudIcon Icon="@Icons.Material.Filled.ViewStream" />
+                            <MudText Typo="Typo.caption">Long Strip</MudText>
+                        </div>
+                    </MudToggleItem>
+                    <MudToggleItem Value="@ReaderLayoutMode.WideStrip">
+                        <div class="d-flex flex-column align-center pa-2">
+                            <MudIcon Icon="@Icons.Material.Filled.ViewWeek" />
+                            <MudText Typo="Typo.caption">Wide Strip</MudText>
+                        </div>
+                    </MudToggleItem>
+                </MudToggleGroup>
+
+                <MudDivider Class="my-4" />
+
+                <MudNumericField @bind-Value="Settings.StripMargin" Label="Strip Margin" Variant="Variant.Outlined"
+                    Min="0" Max="100" />
+
+                <MudDivider Class="my-4" />
+
+                <MudText Typo="Typo.subtitle1" Class="mb-2">Reading Direction</MudText>
+                <MudToggleGroup T="ReadingDirection" @bind-Value="Settings.Direction"
+                    SelectionMode="SelectionMode.SingleSelection" Color="Color.Primary" CheckMark="false"
+                    FixedContent="true">
+                    <MudToggleItem Value="@ReadingDirection.LeftToRight">
+                        <div class="d-flex align-center px-4 py-2">
+                            <MudIcon Icon="@Icons.Material.Filled.ArrowForward" Class="mr-2" />
+                            <MudText>Left To Right</MudText>
+                        </div>
+                    </MudToggleItem>
+                    <MudToggleItem Value="@ReadingDirection.RightToLeft">
+                        <div class="d-flex align-center px-4 py-2">
+                            <MudIcon Icon="@Icons.Material.Filled.ArrowBack" Class="mr-2" />
+                            <MudText>Right To Left</MudText>
+                        </div>
+                    </MudToggleItem>
+                </MudToggleGroup>
+            </MudTabPanel>
+
+            <MudTabPanel Text="Image Fit" Icon="@Icons.Material.Filled.AspectRatio">
+                <MudCheckBox Value="Settings.FitToWidth"
+                    ValueChanged="(bool val) => OnSettingChanged(nameof(Settings.FitToWidth), val)"
+                    Label="Contain to width" Color="Color.Primary" />
+                <MudCheckBox Value="Settings.FitToHeight"
+                    ValueChanged="(bool val) => OnSettingChanged(nameof(Settings.FitToHeight), val)"
+                    Label="Contain to height" Color="Color.Primary" />
+                <MudCheckBox Value="Settings.StretchSmallPages"
+                    ValueChanged="(bool val) => OnSettingChanged(nameof(Settings.StretchSmallPages), val)"
+                    Label="Stretch small pages" Color="Color.Primary" />
+
+                <MudDivider Class="my-4" />
+
+                <MudText Typo="Typo.subtitle2" Class="mb-2">Manual Override</MudText>
+                <div class="d-flex gap-4">
+                    <MudNumericField Value="Settings.CustomImageWidth"
+                        ValueChanged="(int? val) => OnSettingChanged(nameof(Settings.CustomImageWidth), val)"
+                        Label="Custom Width (px)" Variant="Variant.Outlined" Clearable="true"
+                        HelperText="@($"Current: {CurrentWidth}px. Overrides fit modes")" />
+                    <MudNumericField Value="Settings.CustomImageHeight"
+                        ValueChanged="(int? val) => OnSettingChanged(nameof(Settings.CustomImageHeight), val)"
+                        Label="Custom Height (px)" Variant="Variant.Outlined" Clearable="true"
+                        HelperText="@($"Current: {CurrentHeight}px. Overrides fit modes")" />
+                </div>
+
+                <MudDivider Class="my-4" />
+
+                <MudNumericField Value="Settings.MaxWidthPixels"
+                    ValueChanged="(int val) => OnSettingChanged(nameof(Settings.MaxWidthPixels), val)"
+                    Label="Max Reader Width (px)" Variant="Variant.Outlined" Min="0" Max="8000" Step="50"
+                    HelperText="Limits the container width (0 for unlimited)" />
+            </MudTabPanel>
+
+            <MudTabPanel Text="Behaviors" Icon="@Icons.Material.Filled.Settings">
+                <MudCheckBox Value="Settings.AutoAdvanceChapter"
+                    ValueChanged="(bool val) => OnSettingChanged(nameof(Settings.AutoAdvanceChapter), val)"
+                    Label="Automatically advance chapter on last page" Color="Color.Primary" />
+                <MudCheckBox Value="Settings.DoubleClickFullscreen"
+                    ValueChanged="(bool val) => OnSettingChanged(nameof(Settings.DoubleClickFullscreen), val)"
+                    Label="Double click to toggle fullscreen" Color="Color.Primary" />
+                <MudCheckBox Value="Settings.InvertClickZones"
+                    ValueChanged="(bool val) => OnSettingChanged(nameof(Settings.InvertClickZones), val)"
+                    Label="Invert click zones (Left = Next, Right = Prev)" Color="Color.Primary" />
+                <MudCheckBox Value="Settings.GreyscalePages"
+                    ValueChanged="(bool val) => OnSettingChanged(nameof(Settings.GreyscalePages), val)"
+                    Label="Grayscale Pages" Color="Color.Primary" />
+                <MudCheckBox Value="Settings.DimPages"
+                    ValueChanged="(bool val) => OnSettingChanged(nameof(Settings.DimPages), val)" Label="Dim Pages"
+                    Color="Color.Primary" />
+                <MudCheckBox Value="Settings.WakeLockEnabled"
+                    ValueChanged="(bool val) => OnSettingChanged(nameof(Settings.WakeLockEnabled), val)"
+                    Label="Keep screen awake (Wake Lock)" Color="Color.Secondary" />
+                <MudCheckBox Value="Settings.EnableWheelPageTurn"
+                    ValueChanged="(bool val) => OnSettingChanged(nameof(Settings.EnableWheelPageTurn), val)"
+                    Label="Wheel scroll turns page at top/bottom boundary" Color="Color.Primary"
+                    data-testid="reader-wheel-toggle" />
+                <MudNumericField Value="Settings.WheelPageTurnThreshold"
+                    ValueChanged="(int val) => OnSettingChanged(nameof(Settings.WheelPageTurnThreshold), val)"
+                    Label="Wheel boundary ticks before page turn" Variant="Variant.Outlined" Min="1" Max="20" Step="1"
+                    Disabled="@(!Settings.EnableWheelPageTurn)"
+                    HelperText="Higher value requires more wheel ticks at top/bottom before changing page."
+                    data-testid="reader-wheel-threshold" />
+
+                <MudDivider Class="my-4" />
+
+                <MudText Typo="Typo.subtitle1" Class="mb-2">Reader Background</MudText>
+                <MudToggleGroup T="string" Value="Settings.ReaderBackgroundColor"
+                    ValueChanged="(string val) => OnSettingChanged(nameof(Settings.ReaderBackgroundColor), val)"
+                    SelectionMode="SelectionMode.SingleSelection" Color="Color.Primary" CheckMark="false"
+                    FixedContent="true">
+                    <MudToggleItem Value="@("Theme")">Theme</MudToggleItem>
+                    <MudToggleItem Value="@("White")">White</MudToggleItem>
+                    <MudToggleItem Value="@("Black")">Black</MudToggleItem>
+                </MudToggleGroup>
+            </MudTabPanel>
+        </MudTabs>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public UserDisplaySettings Settings { get; set; } = new();
+    [Parameter] public int CurrentWidth { get; set; }
+    [Parameter] public int CurrentHeight { get; set; }
+    [Parameter] public EventCallback<UserDisplaySettings> OnSettingsChanged { get; set; }
+
+    private async Task OnSettingChanged<T>(string propertyName, T value)
+    {
+        var prop = typeof(UserDisplaySettings).GetProperty(propertyName);
+        if (prop != null)
+        {
+            prop.SetValue(Settings, value);
+            await OnSettingsChanged.InvokeAsync(Settings);
+            // We still save to service so it persists even if they just close the dialog
+            await DisplaySettingsService.SaveSettingsAsync(Settings);
+        }
+    }
+
+    private async Task OnLayoutChanged(ReaderLayoutMode layout)
+    {
+        Settings.Layout = layout;
+        Settings.WebtoonMode = (layout == ReaderLayoutMode.LongStrip);
+        await OnSettingsChanged.InvokeAsync(Settings);
+        await DisplaySettingsService.SaveSettingsAsync(Settings);
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

@@ -1,0 +1,33 @@
+@page
+@model MangaReaderV3Web.Htmx.Pages.LogoutModel
+@{
+    Layout = null;
+    var loginUrl = Url.Page("/Login") ?? "/Login";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Logging out…</title>
+    <meta http-equiv="refresh" content="0; url=@loginUrl" />
+</head>
+<body>
+    <script>
+        // Server already cleared the auth cookie + session; also wipe any browser-side
+        // state tied to the previous user (saved manga-list filters, etc.) so the next
+        // user doesn't inherit them.
+        try {
+            for (var i = localStorage.length - 1; i >= 0; i--) {
+                var key = localStorage.key(i);
+                if (key && key.indexOf('htmx_manga_list_state_') === 0) {
+                    localStorage.removeItem(key);
+                }
+            }
+        } catch (e) {}
+        window.location.replace(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(loginUrl)));
+    </script>
+    <noscript>
+        <p>You have been logged out. <a href="@loginUrl">Continue to login</a>.</p>
+    </noscript>
+</body>
+</html>

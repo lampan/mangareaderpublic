@@ -1,0 +1,11 @@
+.manga-card {
+  overflow: visible;
+}
+
+.manga-card:hover {
+  z-index: 30;
+}
+
+[data-hover-popover] {
+  z-index: 999;
+}

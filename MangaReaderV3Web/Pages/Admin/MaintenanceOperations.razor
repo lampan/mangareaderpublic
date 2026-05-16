@@ -1,0 +1,1020 @@
+@page "/admin/maintenance"
+@using System.Text.Json
+@using Microsoft.AspNetCore.SignalR.Client
+@using MangaReaderV3Web.Generated
+@using MangaReaderV3Web.Models
+@using MangaReaderV3Web.Pages.Admin.Dialogs
+@attribute [Authorize(Roles = "Admin")]
+@inject IMaintenanceClient MaintenanceClient
+@inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+@inject IDialogService DialogService
+@inject IJSRuntime JSRuntime
+@implements IAsyncDisposable
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudText Typo="Typo.h4" Class="mb-4">System Maintenance</MudText>
+
+    @* Progress Display *@
+    @if (_isProgressVisible)
+    {
+        <MudPaper Class="pa-4 mb-4" Elevation="3">
+            <MudText Typo="Typo.h6" GutterBottom="true">@_currentJobType in Progress</MudText>
+            <MudText Typo="Typo.body2" Class="mb-2">@_progressMessage</MudText>
+            <MudProgressLinear Color="Color.Primary" Value="@_progressPercent" Striped="true" Size="Size.Large" Class="my-3">
+                <MudText Typo="Typo.subtitle1" Color="Color.Dark">
+                    <b>@_progressPercent%</b>
+                </MudText>
+            </MudProgressLinear>
+        </MudPaper>
+    }
+
+    @* Summary Section *@
+    <MudPaper Class="pa-4 mb-4" Elevation="2">
+        <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3">
+            <MudText Typo="Typo.h6">System Health Summary</MudText>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="RefreshSummary"
+                       StartIcon="@Icons.Material.Filled.Refresh" Disabled="_loadingSummary"
+                       data-testid="refresh-summary-btn">
+                @if (_loadingSummary)
+                {
+                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                }
+                Refresh
+            </MudButton>
+        </MudStack>
+
+        @if (_summary == null)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else
+        {
+            <MudGrid>
+                <MudItem xs="6" sm="4" md="2">
+                    <MudPaper Class="pa-3 text-center" Elevation="1">
+                        <MudText Typo="Typo.h5" Color="Color.Primary">@_summary.TotalManga</MudText>
+                        <MudText Typo="Typo.caption">Total Manga</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="4" md="2">
+                    <MudPaper Class="pa-3 text-center" Elevation="1">
+                        <MudText Typo="Typo.h5" Color="@(_summary.MangaWithMissingThumbnails > 0 ? Color.Warning : Color.Success)">
+                            @_summary.MangaWithMissingThumbnails
+                        </MudText>
+                        <MudText Typo="Typo.caption">Missing Thumbnails</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="4" md="2">
+                    <MudPaper Class="pa-3 text-center" Elevation="1">
+                        <MudText Typo="Typo.h5" Color="@(_summary.EmptyCategories > 0 ? Color.Warning : Color.Success)">
+                            @_summary.EmptyCategories
+                        </MudText>
+                        <MudText Typo="Typo.caption">Empty Categories</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="4" md="2">
+                    <MudPaper Class="pa-3 text-center" Elevation="1">
+                        <MudText Typo="Typo.h5" Color="@(_summary.CategoriesWithBrokenParent > 0 ? Color.Error : Color.Success)">
+                            @_summary.CategoriesWithBrokenParent
+                        </MudText>
+                        <MudText Typo="Typo.caption">Broken Categories</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="4" md="2">
+                    <MudPaper Class="pa-3 text-center" Elevation="1">
+                        <MudText Typo="Typo.caption">Last Health Check</MudText>
+                        <MudText Typo="Typo.body2">
+                            @(_summary.LastHealthCheck?.ToString("g") ?? "Never")
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="4" md="2">
+                    <MudPaper Class="pa-3 text-center" Elevation="1">
+                        <MudText Typo="Typo.caption">Last Orphan Cleanup</MudText>
+                        <MudText Typo="Typo.body2">
+                            @(_summary.LastOrphanCleanup?.ToString("g") ?? "Never")
+                        </MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+        }
+    </MudPaper>
+
+    <MudGrid>
+        @* Health Check Section *@
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="3" Class="pa-4">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudIcon Icon="@Icons.Material.Filled.HealthAndSafety" Color="Color.Primary" Size="Size.Large" />
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Health Check</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Scan for issues across manga and categories</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Class="mb-3">
+                        Detects missing files, missing thumbnails, corrupt archives, empty categories, and broken parent references.
+                    </MudText>
+                    <MudCheckBox @bind-Value="_autoRepair" Label="Auto-repair fixable issues" Color="Color.Primary" Dense="true" />
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RunHealthCheck"
+                               Disabled="_runningHealthCheck" StartIcon="@Icons.Material.Filled.PlayArrow"
+                               data-testid="run-health-check-btn">
+                        @if (_runningHealthCheck)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <text>Running...</text>
+                        }
+                        else
+                        {
+                            <text>Run Health Check</text>
+                        }
+                    </MudButton>
+                    @if (_lastHealthCheckResult != null)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Info" OnClick="ShowHealthIssues"
+                                   StartIcon="@Icons.Material.Filled.List" data-testid="view-issues-btn">
+                            View Issues (@_lastHealthCheckResult.IssueCount)
+                        </MudButton>
+                    }
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+
+        @* Orphan Cleanup Section *@
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="3" Class="pa-4">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudIcon Icon="@Icons.Material.Filled.DeleteSweep" Color="Color.Warning" Size="Size.Large" />
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Orphan Cleanup</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Remove records for deleted files</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Class="mb-3">
+                        Finds manga records where the source file no longer exists on disk and removes them from the database.
+                    </MudText>
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Info" OnClick="PreviewOrphans"
+                               Disabled="_loadingOrphans" StartIcon="@Icons.Material.Filled.Preview"
+                               data-testid="preview-orphans-btn">
+                        @if (_loadingOrphans)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                        }
+                        Preview Orphans
+                    </MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="CleanupOrphans"
+                               Disabled="_cleaningOrphans" StartIcon="@Icons.Material.Filled.CleaningServices"
+                               data-testid="cleanup-orphans-btn">
+                        @if (_cleaningOrphans)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <text>Cleaning...</text>
+                        }
+                        else
+                        {
+                            <text>Cleanup Orphans</text>
+                        }
+                    </MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+
+        @* Category Repair Section *@
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="3" Class="pa-4">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudIcon Icon="@Icons.Material.Filled.Category" Color="Color.Info" Size="Size.Large" />
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Category Maintenance</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Repair category issues</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudStack Spacing="1">
+                        <MudCheckBox @bind-Value="_updateCategoryTimestamps" Label="Update timestamps from manga" Color="Color.Primary" Dense="true" />
+                        <MudCheckBox @bind-Value="_fixBrokenReferences" Label="Fix broken parent references" Color="Color.Primary" Dense="true" />
+                        <MudCheckBox @bind-Value="_removeEmptyCategories" Label="Remove empty categories" Color="Color.Warning" Dense="true" />
+                    </MudStack>
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton Variant="Variant.Filled" Color="Color.Info" OnClick="RepairCategories"
+                               Disabled="_repairingCategories" StartIcon="@Icons.Material.Filled.Build"
+                               data-testid="repair-categories-btn">
+                        @if (_repairingCategories)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <text>Repairing...</text>
+                        }
+                        else
+                        {
+                            <text>Repair Categories</text>
+                        }
+                    </MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+
+        @* Thumbnail Repair Section *@
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="3" Class="pa-4">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudIcon Icon="@Icons.Material.Filled.Image" Color="Color.Secondary" Size="Size.Large" />
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Thumbnail Repair</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Regenerate missing thumbnails</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Class="mb-3">
+                        Queues thumbnail regeneration for manga with missing or corrupt thumbnail files.
+                    </MudText>
+                    <MudSlider @bind-Value="_thumbnailBatchSize" Min="10" Max="200" Step="10" Color="Color.Secondary">
+                        Batch Size: @_thumbnailBatchSize
+                    </MudSlider>
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton Variant="Variant.Filled" Color="Color.Secondary" OnClick="RepairThumbnails"
+                               Disabled="_repairingThumbnails" StartIcon="@Icons.Material.Filled.PhotoLibrary"
+                               data-testid="repair-thumbnails-btn">
+                        @if (_repairingThumbnails)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <text>Queuing...</text>
+                        }
+                        else
+                        {
+                            <text>Queue Thumbnail Regeneration</text>
+                        }
+                    </MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+    </MudGrid>
+
+    @* Danger Zone - Purge Operations *@
+    <MudExpansionPanels Class="mt-4">
+        <MudExpansionPanel Text="Danger Zone - Purge Operations" Icon="@Icons.Material.Filled.Warning"
+                           Style="border: 2px solid var(--mud-palette-error);" data-testid="danger-zone-panel">
+            <MudAlert Severity="Severity.Error" Class="mb-4">
+                These operations are destructive and cannot be undone. Use with extreme caution!
+            </MudAlert>
+
+            <MudGrid>
+                @* Purge Thumbnails *@
+                <MudItem xs="12" md="6">
+                    <MudCard Elevation="1" Class="pa-3">
+                        <MudCardHeader>
+                            <CardHeaderAvatar>
+                                <MudIcon Icon="@Icons.Material.Filled.Image" Color="Color.Warning" />
+                            </CardHeaderAvatar>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.subtitle1">Purge All Thumbnails</MudText>
+                            </CardHeaderContent>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudText Typo="Typo.body2">
+                                Deletes all thumbnail files from disk and clears all thumbnail paths in the database.
+                                Use this before regenerating all thumbnails after moving manga folders.
+                            </MudText>
+                        </MudCardContent>
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="PurgeThumbnails"
+                                       Disabled="_purgingThumbnails" StartIcon="@Icons.Material.Filled.Delete"
+                                       data-testid="purge-thumbnails-btn">
+                                @if (_purgingThumbnails)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                }
+                                Purge Thumbnails
+                            </MudButton>
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+
+                @* Prune Orphan Thumbnails *@
+                <MudItem xs="12" md="6">
+                    <MudCard Elevation="1" Class="pa-3">
+                        <MudCardHeader>
+                            <CardHeaderAvatar>
+                                <MudIcon Icon="@Icons.Material.Filled.AutoDelete" Color="Color.Warning" />
+                            </CardHeaderAvatar>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.subtitle1">Prune Orphan Thumbnails</MudText>
+                            </CardHeaderContent>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudText Typo="Typo.body2">
+                                Removes thumbnail files on disk that are not referenced by any manga in the database.
+                                Keeps thumbnails that are still linked to manga records.
+                            </MudText>
+                        </MudCardContent>
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="PruneOrphanThumbnails"
+                                       Disabled="_pruningOrphanThumbnails" StartIcon="@Icons.Material.Filled.CleaningServices"
+                                       data-testid="prune-orphan-thumbnails-btn">
+                                @if (_pruningOrphanThumbnails)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                }
+                                Prune Orphan Thumbnails
+                            </MudButton>
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+
+                @* Purge Categories *@
+                <MudItem xs="12" md="6">
+                    <MudCard Elevation="1" Class="pa-3">
+                        <MudCardHeader>
+                            <CardHeaderAvatar>
+                                <MudIcon Icon="@Icons.Material.Filled.Folder" Color="Color.Warning" />
+                            </CardHeaderAvatar>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.subtitle1">Purge All Categories</MudText>
+                            </CardHeaderContent>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudText Typo="Typo.body2">
+                                Deletes all categories. Manga will be moved to root (no category) first.
+                            </MudText>
+                        </MudCardContent>
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="PurgeCategories"
+                                       Disabled="_purgingCategories" StartIcon="@Icons.Material.Filled.FolderDelete"
+                                       data-testid="purge-categories-btn">
+                                @if (_purgingCategories)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                }
+                                Purge Categories
+                            </MudButton>
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+
+                @* Purge Manga Database *@
+                <MudItem xs="12" md="6">
+                    <MudCard Elevation="1" Class="pa-3">
+                        <MudCardHeader>
+                            <CardHeaderAvatar>
+                                <MudIcon Icon="@Icons.Material.Filled.LibraryBooks" Color="Color.Error" />
+                            </CardHeaderAvatar>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.subtitle1">Purge Manga Database</MudText>
+                            </CardHeaderContent>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudText Typo="Typo.body2">
+                                Deletes all manga records from the database. Files on disk are NOT deleted.
+                                Use this to start fresh and re-scan your library.
+                            </MudText>
+                        </MudCardContent>
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="PurgeManga"
+                                       Disabled="_purgingManga" StartIcon="@Icons.Material.Filled.DeleteForever"
+                                       data-testid="purge-manga-btn">
+                                @if (_purgingManga)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                }
+                                Purge Manga
+                            </MudButton>
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+
+                @* Purge Job History *@
+                <MudItem xs="12" md="6">
+                    <MudCard Elevation="1" Class="pa-3">
+                        <MudCardHeader>
+                            <CardHeaderAvatar>
+                                <MudIcon Icon="@Icons.Material.Filled.History" Color="Color.Info" />
+                            </CardHeaderAvatar>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.subtitle1">Purge Job History</MudText>
+                            </CardHeaderContent>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudText Typo="Typo.body2">
+                                Clears the job history table to free up space. Does not affect manga or thumbnails.
+                            </MudText>
+                        </MudCardContent>
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Filled" Color="Color.Info" OnClick="PurgeJobHistory"
+                                       Disabled="_purgingJobHistory" StartIcon="@Icons.Material.Filled.CleaningServices"
+                                       data-testid="purge-job-history-btn">
+                                @if (_purgingJobHistory)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                }
+                                Purge Job History
+                            </MudButton>
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+
+                @* Full Database Reset *@
+                <MudItem xs="12">
+                    <MudCard Elevation="1" Class="pa-3" Style="border: 2px solid var(--mud-palette-error);">
+                        <MudCardHeader>
+                            <CardHeaderAvatar>
+                                <MudIcon Icon="@Icons.Material.Filled.RestartAlt" Color="Color.Error" />
+                            </CardHeaderAvatar>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.subtitle1" Color="Color.Error">Full Database Reset</MudText>
+                            </CardHeaderContent>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudText Typo="Typo.body2" Color="Color.Error">
+                                <strong>NUCLEAR OPTION:</strong> Deletes ALL manga, categories, thumbnails, favorites, reading progress, and job history.
+                                This resets the database to a clean state. Files on disk are NOT deleted.
+                            </MudText>
+                        </MudCardContent>
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Filled" Color="Color.Error" OnClick="FullDatabaseReset"
+                                       Disabled="_resettingDatabase" StartIcon="@Icons.Material.Filled.Warning"
+                                       data-testid="full-reset-btn">
+                                @if (_resettingDatabase)
+                                {
+                                    <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                }
+                                Full Database Reset
+                            </MudButton>
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+            </MudGrid>
+        </MudExpansionPanel>
+    </MudExpansionPanels>
+
+    @* Maintenance History *@
+    <MudPaper Class="pa-4 mt-4" Elevation="2">
+        <MudText Typo="Typo.h6" Class="mb-3">Maintenance History</MudText>
+        <MudTable Items="@_jobHistory" Dense="true" Hover="true" Striped="true" Loading="_loadingHistory">
+            <HeaderContent>
+                <MudTh>Job Type</MudTh>
+                <MudTh>Status</MudTh>
+                <MudTh>Started</MudTh>
+                <MudTh>Duration</MudTh>
+                <MudTh>Details</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Job Type">
+                    <MudChip T="string" Size="Size.Small" Color="@GetJobTypeColor(context.JobType)">
+                        @GetJobTypeDisplay(context.JobType)
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Status">
+                    <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)">
+                        @(context.Status ?? "Unknown")
+                    </MudChip>
+                </MudTd>
+                <MudTd DataLabel="Started">@(context.StartedAt != default ? context.StartedAt.LocalDateTime.ToString("g") : "-")</MudTd>
+                <MudTd DataLabel="Duration">
+                    @(context.DurationMs.HasValue ? $"{context.DurationMs}ms" : "-")
+                </MudTd>
+                <MudTd DataLabel="Details">
+                    @if (!string.IsNullOrEmpty(context.ErrorMessage))
+                    {
+                        <MudText Color="Color.Error" Typo="Typo.caption">@context.ErrorMessage</MudText>
+                    }
+                    else if (!string.IsNullOrEmpty(context.Details))
+                    {
+                        <MudText Typo="Typo.caption">@TruncateDetails(context.Details)</MudText>
+                    }
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText>No maintenance history found</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private HubConnection? _hubConnection;
+    private bool _isDisposed = false;
+    private bool _isProgressVisible = false;
+    private int _progressPercent = 0;
+    private string _progressMessage = "";
+    private string _currentJobType = "";
+
+    // Summary
+    private MaintenanceSummaryDTO? _summary;
+    private bool _loadingSummary = false;
+
+    // Health Check
+    private bool _autoRepair = false;
+    private bool _runningHealthCheck = false;
+    private HealthCheckResultDTO? _lastHealthCheckResult;
+
+    // Orphan Cleanup
+    private bool _loadingOrphans = false;
+    private bool _cleaningOrphans = false;
+    private List<OrphanedMangaDTO> _orphans = new();
+
+    // Category Repair
+    private bool _updateCategoryTimestamps = true;
+    private bool _fixBrokenReferences = true;
+    private bool _removeEmptyCategories = false;
+    private bool _repairingCategories = false;
+
+    // Thumbnail Repair
+    private int _thumbnailBatchSize = 50;
+    private bool _repairingThumbnails = false;
+
+    // History
+    private List<MaintenanceJobHistoryDTO> _jobHistory = new();
+    private bool _loadingHistory = false;
+
+    // Purge Operations
+    private bool _purgingThumbnails = false;
+    private bool _pruningOrphanThumbnails = false;
+    private bool _purgingManga = false;
+    private bool _purgingCategories = false;
+    private bool _purgingJobHistory = false;
+    private bool _resettingDatabase = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // SetupSignalR has its own try-catch, so run it first
+        await SetupSignalR();
+
+        // RefreshSummary and LoadHistory have their own try-catch blocks
+        // Run them sequentially to avoid any race conditions
+        await RefreshSummary();
+        await LoadHistory();
+    }
+
+    private async Task SetupSignalR()
+    {
+        try
+        {
+            _hubConnection = new HubConnectionBuilder()
+                .WithUrl(NavigationManager.ToAbsoluteUri("/api/hub/notifications"), options =>
+                {
+                    options.AccessTokenProvider = async () =>
+                    {
+                        try { return await JSRuntime.InvokeAsync<string>("localStorage.getItem", "authToken"); }
+                        catch { return null; }
+                    };
+                })
+                .WithAutomaticReconnect()
+                .Build();
+
+            _hubConnection.On<MaintenanceProgressMessage>("MaintenanceProgress", async (msg) =>
+            {
+                if (_isDisposed) return;
+                _isProgressVisible = true;
+                _progressPercent = msg.Percent;
+                _progressMessage = msg.Message ?? "";
+                _currentJobType = msg.JobType ?? "Maintenance";
+                await InvokeAsync(StateHasChanged);
+            });
+
+            _hubConnection.On<MaintenanceCompletedMessage>("MaintenanceCompleted", async (msg) =>
+            {
+                if (_isDisposed) return;
+                _isProgressVisible = false;
+                _runningHealthCheck = false;
+                _cleaningOrphans = false;
+                _repairingCategories = false;
+
+                // Must call StateHasChanged from SignalR callback to update UI
+                await InvokeAsync(StateHasChanged);
+
+                if (msg.Success)
+                {
+                    Snackbar.Add($"{msg.JobType} completed successfully", Severity.Success);
+
+                    if (msg.JobType == "RunHealthCheck" && msg.Result != null)
+                    {
+                        try
+                        {
+                            var json = JsonSerializer.Serialize(msg.Result);
+                            _lastHealthCheckResult = JsonSerializer.Deserialize<HealthCheckResultDTO>(json,
+                                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        }
+                        catch (Exception ex) { Console.WriteLine($"Failed to deserialize health check result: {ex.Message}"); }
+                    }
+                }
+                else
+                {
+                    Snackbar.Add($"{msg.JobType} failed: {msg.Message}", Severity.Error);
+                }
+
+                await RefreshSummary();
+                await LoadHistory();
+            });
+
+            await _hubConnection.StartAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"SignalR connection failed: {ex.Message}", Severity.Warning);
+        }
+    }
+
+    private async Task RefreshSummary()
+    {
+        _loadingSummary = true;
+        try
+        {
+            _summary = await MaintenanceClient.GetSummaryAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to load summary: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loadingSummary = false;
+        }
+    }
+
+    private async Task LoadHistory()
+    {
+        _loadingHistory = true;
+        try
+        {
+            var history = await MaintenanceClient.GetHistoryAsync(20);
+            _jobHistory = history?.ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to load history: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loadingHistory = false;
+        }
+    }
+
+    private async Task RunHealthCheck()
+    {
+        _runningHealthCheck = true;
+        try
+        {
+            var request = new TriggerHealthCheckRequest { AutoRepair = _autoRepair };
+            await MaintenanceClient.TriggerHealthCheckAsync(request);
+            Snackbar.Add("Health check started", Severity.Info);
+        }
+        catch (ApiException ex) when (ex.StatusCode == 409)
+        {
+            Snackbar.Add("A health check is already running", Severity.Warning);
+            _runningHealthCheck = false;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+            _runningHealthCheck = false;
+        }
+    }
+
+    private async Task PreviewOrphans()
+    {
+        _loadingOrphans = true;
+        try
+        {
+            var orphans = await MaintenanceClient.GetOrphansAsync(100);
+            _orphans = orphans?.ToList() ?? [];
+
+            var parameters = new DialogParameters { ["Orphans"] = _orphans };
+            var options = new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true };
+            await DialogService.ShowAsync<OrphanPreviewDialog>("Orphaned Records", parameters, options);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to load orphans: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loadingOrphans = false;
+        }
+    }
+
+    private async Task CleanupOrphans()
+    {
+        var confirmed = await DialogService.ShowMessageBox(
+            "Confirm Cleanup",
+            "This will permanently delete all orphaned manga records from the database. Continue?",
+            yesText: "Delete", cancelText: "Cancel");
+
+        if (confirmed != true) return;
+
+        _cleaningOrphans = true;
+        try
+        {
+            var request = new TriggerOrphanCleanupRequest { DryRun = false, BatchSize = 100 };
+            await MaintenanceClient.TriggerOrphanCleanupAsync(request);
+            Snackbar.Add("Orphan cleanup started", Severity.Info);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+            _cleaningOrphans = false;
+        }
+    }
+
+    private async Task RepairCategories()
+    {
+        _repairingCategories = true;
+        try
+        {
+            var request = new TriggerCategoryRepairRequest
+            {
+                UpdateTimestamps = _updateCategoryTimestamps,
+                FixBrokenReferences = _fixBrokenReferences,
+                RemoveEmpty = _removeEmptyCategories
+            };
+
+            await MaintenanceClient.TriggerCategoryRepairAsync(request);
+            Snackbar.Add("Category repair started", Severity.Info);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+            _repairingCategories = false;
+        }
+    }
+
+    private async Task RepairThumbnails()
+    {
+        _repairingThumbnails = true;
+        try
+        {
+            var request = new TriggerThumbnailRepairRequest { BatchSize = _thumbnailBatchSize };
+            var result = await MaintenanceClient.TriggerThumbnailRepairAsync(request);
+            Snackbar.Add(result?.Message ?? "Thumbnail repair queued", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _repairingThumbnails = false;
+        }
+    }
+
+    private async Task ShowHealthIssues()
+    {
+        if (_lastHealthCheckResult == null) return;
+
+        var parameters = new DialogParameters { ["Result"] = _lastHealthCheckResult };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true };
+        await DialogService.ShowAsync<HealthIssuesDialog>("Health Check Issues", parameters, options);
+    }
+
+    // === Purge Operations ===
+
+    private async Task<bool> ConfirmPurgeOperation(string title, string message, string confirmationText)
+    {
+        var result = await DialogService.ShowMessageBox(
+            title,
+            (MarkupString)$"{message}<br/><br/>Type <strong>{confirmationText}</strong> to confirm.",
+            yesText: "Confirm", cancelText: "Cancel");
+
+        if (result != true) return false;
+
+        // For now, we'll skip the typed confirmation in the dialog and just use the button confirmation
+        // A proper implementation would show a text input dialog
+        return true;
+    }
+
+    private async Task PurgeThumbnails()
+    {
+        var confirmed = await DialogService.ShowMessageBox(
+            "Purge All Thumbnails",
+            "This will DELETE all thumbnail files and clear all thumbnail paths in the database. This cannot be undone!",
+            yesText: "Delete All Thumbnails", cancelText: "Cancel");
+
+        if (confirmed != true) return;
+
+        _purgingThumbnails = true;
+        try
+        {
+            var request = new PurgeConfirmationRequest { Confirmation = "DELETE" };
+            var result = await MaintenanceClient.PurgeThumbnailsAsync(request);
+            Snackbar.Add(result?.Message ?? "Thumbnails purged", Severity.Success);
+            await RefreshSummary();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _purgingThumbnails = false;
+        }
+    }
+
+    private async Task PruneOrphanThumbnails()
+    {
+        var confirmed = await DialogService.ShowMessageBox(
+            "Prune Orphan Thumbnails",
+            "This will queue deletion of thumbnail files that are no longer referenced by manga in the database. Continue?",
+            yesText: "Queue Prune Job", cancelText: "Cancel");
+
+        if (confirmed != true) return;
+
+        _pruningOrphanThumbnails = true;
+        try
+        {
+            var request = new PurgeConfirmationRequest { Confirmation = "DELETE" };
+            var result = await MaintenanceClient.PruneOrphanThumbnailsAsync(request);
+            Snackbar.Add(result?.Message ?? "Prune orphan thumbnails job queued", Severity.Success);
+            await RefreshSummary();
+            await LoadHistory();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _pruningOrphanThumbnails = false;
+        }
+    }
+
+    private async Task PurgeCategories()
+    {
+        var confirmed = await DialogService.ShowMessageBox(
+            "Purge All Categories",
+            "This will DELETE all categories. Manga will be moved to root (no category). This cannot be undone!",
+            yesText: "Delete All Categories", cancelText: "Cancel");
+
+        if (confirmed != true) return;
+
+        _purgingCategories = true;
+        try
+        {
+            var request = new PurgeConfirmationRequest { Confirmation = "DELETE" };
+            var result = await MaintenanceClient.PurgeCategoriesAsync(request);
+            Snackbar.Add(result?.Message ?? "Categories purged", Severity.Success);
+            await RefreshSummary();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _purgingCategories = false;
+        }
+    }
+
+    private async Task PurgeManga()
+    {
+        var confirmed = await DialogService.ShowMessageBox(
+            "Purge Manga Database",
+            "This will DELETE all manga records from the database. Files on disk will NOT be deleted. This cannot be undone!",
+            yesText: "Delete All Manga Records", cancelText: "Cancel");
+
+        if (confirmed != true) return;
+
+        _purgingManga = true;
+        try
+        {
+            var request = new PurgeConfirmationRequest { Confirmation = "DELETE" };
+            var result = await MaintenanceClient.PurgeMangaAsync(request);
+            Snackbar.Add(result?.Message ?? "Manga database purged", Severity.Success);
+            await RefreshSummary();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _purgingManga = false;
+        }
+    }
+
+    private async Task PurgeJobHistory()
+    {
+        var confirmed = await DialogService.ShowMessageBox(
+            "Purge Job History",
+            "This will clear all job history records. This cannot be undone!",
+            yesText: "Clear History", cancelText: "Cancel");
+
+        if (confirmed != true) return;
+
+        _purgingJobHistory = true;
+        try
+        {
+            var request = new PurgeJobHistoryRequest { Confirmation = "DELETE" };
+            var result = await MaintenanceClient.PurgeJobHistoryAsync(request);
+            Snackbar.Add(result?.Message ?? "Job history cleared", Severity.Success);
+            await LoadHistory();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _purgingJobHistory = false;
+        }
+    }
+
+    private async Task FullDatabaseReset()
+    {
+        var confirmed = await DialogService.ShowMessageBox(
+            "⚠️ FULL DATABASE RESET ⚠️",
+            "This will DELETE ALL DATA: manga records, categories, thumbnails, favorites, reading progress, and job history. " +
+            "Files on disk will NOT be deleted. THIS CANNOT BE UNDONE!",
+            yesText: "RESET EVERYTHING", cancelText: "Cancel");
+
+        if (confirmed != true) return;
+
+        // Second confirmation for nuclear option
+        var doubleConfirmed = await DialogService.ShowMessageBox(
+            "Are you absolutely sure?",
+            "You are about to reset the entire database. All your manga library data will be lost.",
+            yesText: "Yes, Reset Everything", cancelText: "No, Cancel");
+
+        if (doubleConfirmed != true) return;
+
+        _resettingDatabase = true;
+        try
+        {
+            var request = new PurgeConfirmationRequest { Confirmation = "RESET ALL DATA" };
+            var result = await MaintenanceClient.FullDatabaseResetAsync(request);
+            Snackbar.Add(result?.Message ?? "Database reset complete", Severity.Success);
+            await RefreshSummary();
+            await LoadHistory();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _resettingDatabase = false;
+        }
+    }
+
+    private Color GetJobTypeColor(string? jobType) => jobType switch
+    {
+        "RunHealthCheck" => Color.Primary,
+        "CleanOrphanedManga" => Color.Warning,
+        "RepairCategories" => Color.Info,
+        "RepairThumbnails" => Color.Secondary,
+        "PruneOrphanThumbnails" => Color.Warning,
+        "BulkDeleteManga" => Color.Error,
+        "BulkDeleteCategories" => Color.Error,
+        _ => Color.Default
+    };
+
+    private string GetJobTypeDisplay(string? jobType) => jobType switch
+    {
+        "RunHealthCheck" => "Health Check",
+        "CleanOrphanedManga" => "Orphan Cleanup",
+        "RepairCategories" => "Category Repair",
+        "RepairThumbnails" => "Thumbnail Repair",
+        "PruneOrphanThumbnails" => "Prune Orphan Thumbnails",
+        "BulkDeleteManga" => "Bulk Delete Manga",
+        "BulkDeleteCategories" => "Bulk Delete Categories",
+        "ProcessFileDeleted" => "File Deleted",
+        null => "Unknown",
+        _ => jobType
+    };
+
+    private Color GetStatusColor(string? status) => status switch
+    {
+        "Completed" => Color.Success,
+        "Running" => Color.Info,
+        "Failed" => Color.Error,
+        _ => Color.Default
+    };
+
+    private string TruncateDetails(string details)
+    {
+        if (string.IsNullOrEmpty(details)) return "";
+        return details.Length > 100 ? details[..100] + "..." : details;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _isDisposed = true;
+        if (_hubConnection != null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+    }
+}

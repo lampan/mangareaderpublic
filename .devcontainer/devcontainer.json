@@ -1,0 +1,64 @@
+{
+    "name": "MangaReaderV3 Dev Environment",
+    "build": {
+        "dockerfile": "Dockerfile",
+        "context": ".."
+    },
+    "features": {
+        "ghcr.io/devcontainers/features/docker-in-docker:2": {
+            "version": "latest"
+        }
+    },
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-dotnettools.csdevkit",
+                "ms-dotnettools.csharp",
+                "ms-playwright.playwright",
+                "ms-azuretools.vscode-docker",
+                "ms-vscode.powershell",
+                "mudblazor.templates"
+            ]
+        }
+    },
+    "containerEnv": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DB_HOST": "postgres",
+        "DB_PORT": "5432",
+        "DB_NAME": "mangareader",
+        "DB_USER": "mangauser",
+        "DB_PASSWORD": "mangapassword",
+        "JWT__Secret": "JWTAuthenticationSecuredMangaReaderV3SecretKey"
+    },
+    "forwardPorts": [
+        5002,
+        5003,
+        3001,
+        5050,
+        5432
+    ],
+    "portsAttributes": {
+        "5002": {
+            "label": "API (HTTP)",
+            "onAutoForward": "notify"
+        },
+        "5003": {
+            "label": "API (HTTPS)",
+            "onAutoForward": "notify"
+        },
+        "3001": {
+            "label": "Web App",
+            "onAutoForward": "openBrowser"
+        },
+        "5050": {
+            "label": "pgAdmin",
+            "onAutoForward": "notify"
+        },
+        "5432": {
+            "label": "Postgres",
+            "onAutoForward": "silent"
+        }
+    },
+    "remoteUser": "vscode",
+    "postCreateCommand": "dotnet restore MangaReaderV3.sln"
+}

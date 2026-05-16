@@ -1,0 +1,114 @@
+@import "tailwindcss";
+@plugin "daisyui" {
+  themes: mangadark;
+}
+
+/* Custom Material dark theme matching MudBlazor's default dark palette */
+@plugin "daisyui/theme" {
+  name: "mangadark";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+  --color-primary: #776be7;
+  --color-primary-content: #ffffff;
+  --color-secondary: #ff4081;
+  --color-secondary-content: #ffffff;
+  --color-accent: #00bcd4;
+  --color-accent-content: #000000;
+  --color-neutral: #2a2a2e;
+  --color-neutral-content: #e0e0e0;
+  --color-base-100: #1e1e2e;
+  --color-base-200: #27293d;
+  --color-base-300: #32334a;
+  --color-base-content: #e0e0e0;
+  --color-info: #00bcd4;
+  --color-info-content: #000000;
+  --color-success: #00c853;
+  --color-success-content: #000000;
+  --color-warning: #ff9800;
+  --color-warning-content: #000000;
+  --color-error: #f44336;
+  --color-error-content: #ffffff;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.25rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-base-100);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-base-300);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-primary);
+}
+
+/* HTMX loading indicator */
+.htmx-indicator {
+  display: none;
+}
+.htmx-request .htmx-indicator {
+  display: inline-block;
+}
+.htmx-request.htmx-indicator {
+  display: inline-block;
+}
+
+/* Smooth fade for HTMX swaps */
+.htmx-swapping {
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+.htmx-settling {
+  opacity: 1;
+  transition: opacity 0.15s ease-in;
+}
+
+/* Manga card hover effect */
+.manga-card {
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.manga-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.4);
+}
+
+/* Responsive grid controlled by HTMX search settings */
+.manga-grid {
+  display: grid;
+  gap: calc(var(--grid-gap, 16) * 1px);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(
+      clamp(
+        110px,
+        calc(var(--card-width, 180) * var(--thumb-scale, 100) / 100 * 1px),
+        400px
+      ),
+      1fr
+    )
+  );
+}
+
+/* Thumbnail aspect ratio container */
+.thumbnail-container {
+  aspect-ratio: 2/3;
+  overflow: hidden;
+}
+.thumbnail-container img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

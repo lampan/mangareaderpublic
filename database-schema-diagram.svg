@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 800">
+  <!-- Background -->
+  <rect width="900" height="800" fill="#f8f9fa" rx="10" ry="10" />
+  
+  <!-- Title -->
+  <text x="450" y="30" font-family="Arial" font-size="22" text-anchor="middle" font-weight="bold">MangaReader Database Schema</text>
+  
+  <!-- Core Entities -->
+  
+  <!-- Manga Entity -->
+  <rect x="50" y="70" width="200" height="260" fill="#e2f0d9" rx="5" ry="5" stroke="#70ad47" stroke-width="2" />
+  <rect x="50" y="70" width="200" height="30" fill="#70ad47" rx="5" ry="5" />
+  <text x="150" y="90" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">Manga</text>
+  
+  <text x="60" y="115" font-family="Arial" font-size="12">MangaId (PK)</text>
+  <text x="60" y="135" font-family="Arial" font-size="12">Title</text>
+  <text x="60" y="155" font-family="Arial" font-size="12">Description</text>
+  <text x="60" y="175" font-family="Arial" font-size="12">FilePath</text>
+  <text x="60" y="195" font-family="Arial" font-size="12">FileHash</text>
+  <text x="60" y="215" font-family="Arial" font-size="12">FileSize</text>
+  <text x="60" y="235" font-family="Arial" font-size="12">DateAdded</text>
+  <text x="60" y="255" font-family="Arial" font-size="12">DateUpdated</text>
+  <text x="60" y="275" font-family="Arial" font-size="12">ThumbnailPath</text>
+  <text x="60" y="295" font-family="Arial" font-size="12">TotalPages</text>
+  <text x="60" y="315" font-family="Arial" font-size="12">CategoryId (FK)</text>
+  
+  <!-- Tag Entity -->
+  <rect x="350" y="70" width="200" height="140" fill="#deebf7" rx="5" ry="5" stroke="#4472c4" stroke-width="2" />
+  <rect x="350" y="70" width="200" height="30" fill="#4472c4" rx="5" ry="5" />
+  <text x="450" y="90" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">Tag</text>
+  
+  <text x="360" y="115" font-family="Arial" font-size="12">TagId (PK)</text>
+  <text x="360" y="135" font-family="Arial" font-size="12">TagName</text>
+  <text x="360" y="155" font-family="Arial" font-size="12">Description</text>
+  <text x="360" y="175" font-family="Arial" font-size="12">Prefix</text>
+  
+  <!-- MangaTag Entity (Join) -->
+  <rect x="350" y="240" width="200" height="120" fill="#fff2cc" rx="5" ry="5" stroke="#ffc000" stroke-width="2" />
+  <rect x="350" y="240" width="200" height="30" fill="#ffc000" rx="5" ry="5" />
+  <text x="450" y="260" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">MangaTag</text>
+  
+  <text x="360" y="285" font-family="Arial" font-size="12">MangaTagId (PK)</text>
+  <text x="360" y="305" font-family="Arial" font-size="12">MangaId (FK)</text>
+  <text x="360" y="325" font-family="Arial" font-size="12">TagId (FK)</text>
+  
+  <!-- Author Entity -->
+  <rect x="650" y="70" width="200" height="120" fill="#e2f0d9" rx="5" ry="5" stroke="#70ad47" stroke-width="2" />
+  <rect x="650" y="70" width="200" height="30" fill="#70ad47" rx="5" ry="5" />
+  <text x="750" y="90" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">Author</text>
+  
+  <text x="660" y="115" font-family="Arial" font-size="12">AuthorId (PK)</text>
+  <text x="660" y="135" font-family="Arial" font-size="12">Name</text>
+  <text x="660" y="155" font-family="Arial" font-size="12">Description</text>
+  
+  <!-- MangaAuthor Entity (Join) -->
+  <rect x="650" y="240" width="200" height="120" fill="#fff2cc" rx="5" ry="5" stroke="#ffc000" stroke-width="2" />
+  <rect x="650" y="240" width="200" height="30" fill="#ffc000" rx="5" ry="5" />
+  <text x="750" y="260" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">MangaAuthor</text>
+  
+  <text x="660" y="285" font-family="Arial" font-size="12">MangaId (PK, FK)</text>
+  <text x="660" y="305" font-family="Arial" font-size="12">AuthorId (PK, FK)</text>
+  
+  <!-- MangaPage Entity -->
+  <rect x="50" y="380" width="200" height="160" fill="#f8cbad" rx="5" ry="5" stroke="#ed7d31" stroke-width="2" />
+  <rect x="50" y="380" width="200" height="30" fill="#ed7d31" rx="5" ry="5" />
+  <text x="150" y="400" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">MangaPage</text>
+  
+  <text x="60" y="425" font-family="Arial" font-size="12">MangaPageId (PK)</text>
+  <text x="60" y="445" font-family="Arial" font-size="12">MangaId (FK)</text>
+  <text x="60" y="465" font-family="Arial" font-size="12">PageImagePath</text>
+  <text x="60" y="485" font-family="Arial" font-size="12">ThumbnailImagePath</text>
+  <text x="60" y="505" font-family="Arial" font-size="12">PageNumber</text>
+  
+  <!-- Series Entity -->
+  <rect x="350" y="380" width="200" height="100" fill="#e2f0d9" rx="5" ry="5" stroke="#70ad47" stroke-width="2" />
+  <rect x="350" y="380" width="200" height="30" fill="#70ad47" rx="5" ry="5" />
+  <text x="450" y="400" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">Series</text>
+  
+  <text x="360" y="425" font-family="Arial" font-size="12">SeriesId (PK)</text>
+  <text x="360" y="445" font-family="Arial" font-size="12">Name</text>
+  
+  <!-- MangaSeries Entity (Join) -->
+  <rect x="350" y="500" width="200" height="120" fill="#fff2cc" rx="5" ry="5" stroke="#ffc000" stroke-width="2" />
+  <rect x="350" y="500" width="200" height="30" fill="#ffc000" rx="5" ry="5" />
+  <text x="450" y="520" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">MangaSeries</text>
+  
+  <text x="360" y="545" font-family="Arial" font-size="12">MangaId (PK, FK)</text>
+  <text x="360" y="565" font-family="Arial" font-size="12">SeriesId (PK, FK)</text>
+  
+  <!-- Category Entity -->
+  <rect x="50" y="560" width="200" height="140" fill="#deebf7" rx="5" ry="5" stroke="#4472c4" stroke-width="2" />
+  <rect x="50" y="560" width="200" height="30" fill="#4472c4" rx="5" ry="5" />
+  <text x="150" y="580" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">Category</text>
+  
+  <text x="60" y="605" font-family="Arial" font-size="12">CategoryId (PK)</text>
+  <text x="60" y="625" font-family="Arial" font-size="12">CategoryName</text>
+  <text x="60" y="645" font-family="Arial" font-size="12">Description</text>
+  <text x="60" y="665" font-family="Arial" font-size="12">ParentCategoryId (FK)</text>
+  
+  <!-- User Entity -->
+  <rect x="650" y="380" width="200" height="140" fill="#deebf7" rx="5" ry="5" stroke="#4472c4" stroke-width="2" />
+  <rect x="650" y="380" width="200" height="30" fill="#4472c4" rx="5" ry="5" />
+  <text x="750" y="400" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">User</text>
+  
+  <text x="660" y="425" font-family="Arial" font-size="12">Id (PK)</text>
+  <text x="660" y="445" font-family="Arial" font-size="12">UserName</text>
+  <text x="660" y="465" font-family="Arial" font-size="12">Email</text>
+  <text x="660" y="485" font-family="Arial" font-size="12">PasswordHash</text>
+  
+  <!-- Favorite Entity -->
+  <rect x="650" y="560" width="200" height="160" fill="#f8cbad" rx="5" ry="5" stroke="#ed7d31" stroke-width="2" />
+  <rect x="650" y="560" width="200" height="30" fill="#ed7d31" rx="5" ry="5" />
+  <text x="750" y="580" font-family="Arial" font-size="14" text-anchor="middle" fill="white" font-weight="bold">Favorite</text>
+  
+  <text x="660" y="605" font-family="Arial" font-size="12">FavoriteId (PK)</text>
+  <text x="660" y="625" font-family="Arial" font-size="12">FavoriteCategoryId (FK)</text>
+  <text x="660" y="645" font-family="Arial" font-size="12">UserId (FK)</text>
+  <text x="660" y="665" font-family="Arial" font-size="12">MangaId (FK)</text>
+  <text x="660" y="685" font-family="Arial" font-size="12">DateAdded</text>
+  
+  <!-- Relationship Lines -->
+  
+  <!-- Manga to MangaTag -->
+  <line x1="250" y1="175" x2="350" y2="305" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Tag to MangaTag -->
+  <line x1="450" y1="210" x2="450" y2="240" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Manga to MangaAuthor -->
+  <line x1="250" y1="200" x2="650" y2="285" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Author to MangaAuthor -->
+  <line x1="750" y1="190" x2="750" y2="240" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Manga to MangaPage -->
+  <line x1="150" y1="330" x2="150" y2="380" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Manga to MangaSeries -->
+  <line x1="250" y1="300" x2="350" y2="545" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Series to MangaSeries -->
+  <line x1="450" y1="480" x2="450" y2="500" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Manga to Category -->
+  <line x1="150" y1="330" x2="150" y2="560" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- User to Favorite -->
+  <line x1="750" y1="520" x2="750" y2="560" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Manga to Favorite -->
+  <line x1="250" y1="300" x2="650" y2="665" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Category self-reference (parent) -->
+  <path d="M 50 640 C 20 640, 20 680, 50 680" stroke="#333" stroke-width="1.5" fill="none" marker-end="url(#arrowhead)" />
+  
+  <!-- Arrow Definition -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#333" />
+    </marker>
+  </defs>
+  
+  <!-- Legend -->
+  <rect x="50" y="740" width="20" height="20" fill="#e2f0d9" stroke="#70ad47" stroke-width="1" />
+  <text x="80" y="755" font-family="Arial" font-size="12">Primary Entity</text>
+  
+  <rect x="200" y="740" width="20" height="20" fill="#deebf7" stroke="#4472c4" stroke-width="1" />
+  <text x="230" y="755" font-family="Arial" font-size="12">Supporting Entity</text>
+  
+  <rect x="350" y="740" width="20" height="20" fill="#fff2cc" stroke="#ffc000" stroke-width="1" />
+  <text x="380" y="755" font-family="Arial" font-size="12">Join Entity</text>
+  
+  <rect x="500" y="740" width="20" height="20" fill="#f8cbad" stroke="#ed7d31" stroke-width="1" />
+  <text x="530" y="755" font-family="Arial" font-size="12">Detail Entity</text>
+</svg>

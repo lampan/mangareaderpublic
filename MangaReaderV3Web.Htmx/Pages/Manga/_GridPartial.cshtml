@@ -1,0 +1,21 @@
+@model MangaReaderV3Web.Htmx.Pages.Manga.IndexModel
+
+<!-- Manga cards grid -->
+<div class="manga-grid" style="--thumb-scale:@Model.ThumbScale; --grid-gap:@Model.GridGap; --card-width:@Model.CardWidth;">
+    @foreach (var manga in Model.Result.Items)
+    {
+        <partial name="Manga/_CardPartial" model="manga" />
+    }
+</div>
+
+@if (Model.Result.Items.Count == 0)
+{
+    <div class="flex flex-col items-center justify-center py-20 text-base-content/50">
+        <span class="material-icons text-6xl mb-4">library_books</span>
+        <p class="text-lg">No manga found</p>
+        @if (!string.IsNullOrEmpty(Model.Search))
+        {
+            <p class="text-sm mt-2">Try adjusting your search terms</p>
+        }
+    </div>
+}

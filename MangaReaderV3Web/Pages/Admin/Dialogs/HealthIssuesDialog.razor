@@ -1,0 +1,190 @@
+@using MangaReaderV3Web.Models
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIcon Icon="@Icons.Material.Filled.HealthAndSafety" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">Health Check Results</MudText>
+        </MudStack>
+    </TitleContent>
+    <DialogContent>
+        @if (Result != null)
+        {
+            <MudGrid Class="mb-4">
+                <MudItem xs="3">
+                    <MudPaper Class="pa-3 text-center" Elevation="1">
+                        <MudText Typo="Typo.h5" Color="Color.Primary">@Result.TotalChecked</MudText>
+                        <MudText Typo="Typo.caption">Total Checked</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="3">
+                    <MudPaper Class="pa-3 text-center" Elevation="1">
+                        <MudText Typo="Typo.h5" Color="Color.Success">@Result.HealthyCount</MudText>
+                        <MudText Typo="Typo.caption">Healthy</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="3">
+                    <MudPaper Class="pa-3 text-center" Elevation="1">
+                        <MudText Typo="Typo.h5" Color="Color.Warning">@Result.IssueCount</MudText>
+                        <MudText Typo="Typo.caption">Issues Found</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="3">
+                    <MudPaper Class="pa-3 text-center" Elevation="1">
+                        <MudText Typo="Typo.h5" Color="Color.Info">@Result.RepairedCount</MudText>
+                        <MudText Typo="Typo.caption">Repaired</MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
+            @if (Result.Issues.Count == 0)
+            {
+                <MudAlert Severity="Severity.Success" Class="mb-4">
+                    No issues found! Your system is healthy.
+                </MudAlert>
+            }
+            else
+            {
+                <MudTable Items="@Result.Issues" Dense="true" Hover="true" Striped="true" FixedHeader="true" Height="400px">
+                    <HeaderContent>
+                        <MudTh>Type</MudTh>
+                        <MudTh>Title</MudTh>
+                        <MudTh>Details</MudTh>
+                        <MudTh>Status</MudTh>
+                        <MudTh>Actions</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Type">
+                            <MudChip T="string" Size="Size.Small" Color="@GetIssueTypeColor(context.IssueType)">
+                                @GetIssueTypeDisplay(context.IssueType)
+                            </MudChip>
+                        </MudTd>
+                        <MudTd DataLabel="Title">
+                            <MudText Typo="Typo.body2">@context.Title</MudText>
+                            @if (context.MangaId.HasValue)
+                            {
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">ID: @context.MangaId</MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Details">
+                            <MudText Typo="Typo.caption">@TruncateDetails(context.Details)</MudText>
+                        </MudTd>
+                        <MudTd DataLabel="Status">
+                            @if (context.WasRepaired)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Success">Repaired</MudChip>
+                            }
+                            else if (context.CanAutoRepair)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Warning">Can Repair</MudChip>
+                            }
+                            else
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="Color.Default">Manual</MudChip>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Actions">
+                            @if (!context.WasRepaired && context.CanAutoRepair)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Build" Size="Size.Small"
+                                               Color="Color.Primary" OnClick="@(() => RepairIssue(context))"
+                                               Disabled="_repairing"
+                                               title="@GetActionTooltip(context.SuggestedAction)"
+                                               data-testid="repair-issue-btn" />
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText>No issues to display</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public HealthCheckResultDTO? Result { get; set; }
+
+    private bool _repairing = false;
+
+    private void Cancel() => MudDialog.Close();
+
+    private async Task RepairIssue(HealthIssueDTO issue)
+    {
+        _repairing = true;
+        try
+        {
+            var request = new
+            {
+                ActionType = issue.SuggestedAction,
+                MangaId = issue.MangaId,
+                CategoryId = issue.CategoryId
+            };
+
+            var response = await Http.PostAsJsonAsync("api/maintenance/queue-action", request);
+
+            if (response.IsSuccessStatusCode)
+            {
+                issue.WasRepaired = true;
+                Snackbar.Add("Repair action queued", Severity.Success);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Repair failed: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _repairing = false;
+        }
+    }
+
+    private Color GetIssueTypeColor(string issueType) => issueType switch
+    {
+        "MissingFile" => Color.Error,
+        "MissingThumbnail" => Color.Warning,
+        "CorruptArchive" => Color.Error,
+        "EmptyCategory" => Color.Info,
+        "BrokenParent" => Color.Warning,
+        "OrphanedRecord" => Color.Error,
+        _ => Color.Default
+    };
+
+    private string GetIssueTypeDisplay(string issueType) => issueType switch
+    {
+        "MissingFile" => "Missing File",
+        "MissingThumbnail" => "No Thumbnail",
+        "CorruptArchive" => "Corrupt Archive",
+        "EmptyCategory" => "Empty Category",
+        "BrokenParent" => "Broken Parent",
+        "OrphanedRecord" => "Orphaned",
+        _ => issueType
+    };
+
+    private string GetActionTooltip(string? action) => action switch
+    {
+        "DeleteFromDB" => "Delete from database",
+        "RegenerateThumbnail" => "Regenerate thumbnail",
+        "RemoveCategory" => "Remove category",
+        "FixParentReference" => "Fix parent reference",
+        _ => "Repair"
+    };
+
+    private string TruncateDetails(string details)
+    {
+        if (string.IsNullOrEmpty(details)) return "";
+        return details.Length > 60 ? details[..60] + "..." : details;
+    }
+}

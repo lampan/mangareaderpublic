@@ -1,0 +1,271 @@
+@page "/admin/configuration"
+@using System.Text.Json
+@using MangaReaderV3Web.Pages.Admin.Dialogs
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>System Configuration</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudText Typo="Typo.h3" Class="mb-2">System Configuration</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+        Manage runtime system settings. Settings marked with a restart badge require an application restart to take effect.
+    </MudText>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_configs == null || _configs.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info">No configuration settings found.</MudAlert>
+    }
+    else
+    {
+        <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4" data-testid="config-tabs">
+            @foreach (var category in _categories)
+            {
+                <MudTabPanel Text="@category" data-testid="@($"config-tab-{category.ToLower()}")">
+                    <MudStack Spacing="3">
+                        @foreach (var config in GetConfigsByCategory(category))
+                        {
+                            <MudPaper Class="pa-4" Elevation="1">
+                                <MudGrid>
+                                    <MudItem xs="12" sm="8">
+                                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+                                            <MudText Typo="Typo.subtitle1"><b>@config.Key</b></MudText>
+                                            @if (config.RequiresRestart)
+                                            {
+                                                <MudChip T="string" Color="Color.Warning" Size="Size.Small" data-testid="requires-restart-badge">Requires Restart</MudChip>
+                                            }
+                                        </MudStack>
+                                        <MudText Typo="Typo.body2" Color="Color.Secondary">@config.Description</MudText>
+                                        @if (!string.IsNullOrEmpty(GetSettingHint(config.Key)))
+                                        {
+                                            <MudText Typo="Typo.caption" Color="Color.Info">@GetSettingHint(config.Key)</MudText>
+                                        }
+                                    </MudItem>
+                                    <MudItem xs="12" sm="4">
+                                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                                            @if (config.DataType == "Bool")
+                                            {
+                                                <MudSwitch T="bool" Value="@GetBoolValue(config.Key)" ValueChanged="@(v => OnValueChanged(config.Key, v.ToString().ToLower()))" Color="Color.Primary" />
+                                            }
+                                            else if (config.DataType == "Int")
+                                            {
+                                                <MudTextField T="string" Value="@GetEditValue(config.Key)" ValueChanged="@(v => OnValueChanged(config.Key, v))"
+                                                              Variant="Variant.Outlined" Dense="true" InputType="InputType.Number"
+                                                              Error="@HasError(config.Key)" ErrorText="@GetError(config.Key)" />
+                                            }
+                                            else
+                                            {
+                                                <MudTextField T="string" Value="@GetEditValue(config.Key)" ValueChanged="@(v => OnValueChanged(config.Key, v))"
+                                                              Variant="Variant.Outlined" Dense="true"
+                                                              Error="@HasError(config.Key)" ErrorText="@GetError(config.Key)" />
+                                            }
+                                            <MudIconButton Icon="@Icons.Material.Filled.History" Size="Size.Small" OnClick="@(() => ShowHistory(config.Key))"
+                                                           Title="View history" />
+                                            <MudIconButton Icon="@Icons.Material.Filled.RestartAlt" Size="Size.Small" OnClick="@(() => ResetToDefault(config))"
+                                                           Title="Reset to default" Disabled="@(config.Value == config.DefaultValue)" />
+                                        </MudStack>
+                                    </MudItem>
+                                </MudGrid>
+                            </MudPaper>
+                        }
+
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => SaveCategory(category))"
+                                   Disabled="@(!HasCategoryChanges(category) || _saving)" data-testid="config-save-btn">
+                            @if (_saving)
+                            {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            }
+                            Save @category Changes
+                        </MudButton>
+                    </MudStack>
+                </MudTabPanel>
+            }
+        </MudTabs>
+    }
+</MudContainer>
+
+@code {
+    private List<SystemConfigItem>? _configs;
+    private List<string> _categories = [];
+    private Dictionary<string, string> _editValues = new();
+    private Dictionary<string, string> _errors = new();
+    private bool _loading = true;
+    private bool _saving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadConfigs();
+    }
+
+    private async Task LoadConfigs()
+    {
+        _loading = true;
+        try
+        {
+            _configs = await Http.GetFromJsonAsync<List<SystemConfigItem>>("api/systemconfig");
+            if (_configs != null)
+            {
+                _categories = _configs.Select(c => c.Category).Distinct().OrderBy(c => c).ToList();
+                _editValues = _configs.ToDictionary(c => c.Key, c => c.Value);
+                _errors.Clear();
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to load configuration: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private IEnumerable<SystemConfigItem> GetConfigsByCategory(string category)
+        => _configs?.Where(c => c.Category == category).OrderBy(c => c.Key) ?? Enumerable.Empty<SystemConfigItem>();
+
+    private string GetEditValue(string key)
+        => _editValues.TryGetValue(key, out var v) ? v : "";
+
+    private bool GetBoolValue(string key)
+        => _editValues.TryGetValue(key, out var v) && bool.TryParse(v, out var b) && b;
+
+    private void OnValueChanged(string key, string? value)
+    {
+        if (value != null)
+        {
+            _editValues[key] = value;
+            _errors.Remove(key);
+        }
+    }
+
+    private bool HasError(string key) => _errors.ContainsKey(key);
+    private string GetError(string key) => _errors.TryGetValue(key, out var e) ? e : "";
+    private static string? GetSettingHint(string key) => key switch
+    {
+        "MangaPageService.PreGeneratePageThumbnailCount" => "0 disables pre-generation. This now runs only when opening manga details/pages, not during background scans.",
+        _ => null
+    };
+
+    private bool HasCategoryChanges(string category)
+    {
+        if (_configs == null) return false;
+        return _configs.Where(c => c.Category == category)
+            .Any(c => _editValues.TryGetValue(c.Key, out var v) && v != c.Value);
+    }
+
+    private async Task SaveCategory(string category)
+    {
+        if (_configs == null) return;
+
+        _saving = true;
+        _errors.Clear();
+        try
+        {
+            var updates = _configs
+                .Where(c => c.Category == category && _editValues.TryGetValue(c.Key, out var v) && v != c.Value)
+                .Select(c => new { key = c.Key, value = _editValues[c.Key], changeReason = (string?)null })
+                .ToList();
+
+            if (updates.Count == 0)
+            {
+                Snackbar.Add("No changes to save.", Severity.Info);
+                return;
+            }
+
+            var response = await Http.PutAsJsonAsync("api/systemconfig/batch", new { updates });
+            if (response.IsSuccessStatusCode)
+            {
+                var result = await response.Content.ReadFromJsonAsync<BatchUpdateResult>();
+                if (result?.Errors?.Count > 0)
+                {
+                    foreach (var error in result.Errors)
+                    {
+                        var parts = error.Split(": ", 2);
+                        if (parts.Length == 2)
+                            _errors[parts[0]] = parts[1];
+                    }
+                    Snackbar.Add($"{result.Updated} updated, {result.Errors.Count} error(s)", Severity.Warning);
+                }
+                else
+                {
+                    Snackbar.Add($"{updates.Count} setting(s) saved successfully", Severity.Success);
+                }
+
+                await LoadConfigs();
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Save failed: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error saving: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task ResetToDefault(SystemConfigItem config)
+    {
+        try
+        {
+            var response = await Http.PostAsync($"api/systemconfig/reset/{Uri.EscapeDataString(config.Key)}", null);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add($"'{config.Key}' reset to default", Severity.Success);
+                await LoadConfigs();
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Reset failed: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task ShowHistory(string key)
+    {
+        var parameters = new DialogParameters<SystemConfigAuditDialog>
+        {
+            { x => x.ConfigKey, key }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
+        await DialogService.ShowAsync<SystemConfigAuditDialog>($"History: {key}", parameters, options);
+    }
+
+    private class SystemConfigItem
+    {
+        public int Id { get; set; }
+        public string Key { get; set; } = "";
+        public string Category { get; set; } = "";
+        public string Value { get; set; } = "";
+        public string DataType { get; set; } = "String";
+        public string? DefaultValue { get; set; }
+        public string Description { get; set; } = "";
+        public bool RequiresRestart { get; set; }
+        public string? ValidationRule { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; }
+        public string? UpdatedBy { get; set; }
+    }
+
+    private class BatchUpdateResult
+    {
+        public int Updated { get; set; }
+        public List<string>? Errors { get; set; }
+    }
+}

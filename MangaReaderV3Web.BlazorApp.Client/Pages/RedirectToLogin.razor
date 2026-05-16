@@ -1,0 +1,19 @@
+@attribute [AllowAnonymous]
+@inject NavigationManager Navigation
+
+@code {
+    protected override void OnInitialized()
+    {
+        // Skip during server prerender — anonymous auth state is normal there;
+        // the WASM client will re-evaluate auth once it hydrates.
+        if (!OperatingSystem.IsBrowser()) return;
+
+        var current = Navigation.ToBaseRelativePath(Navigation.Uri);
+        if (string.IsNullOrEmpty(current) || current.StartsWith("login", StringComparison.OrdinalIgnoreCase))
+        {
+            Navigation.NavigateTo("login");
+            return;
+        }
+        Navigation.NavigateTo($"login?returnUrl={Uri.EscapeDataString("/" + current)}");
+    }
+}

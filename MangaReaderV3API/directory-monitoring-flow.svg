@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <!-- Background -->
+  <rect width="800" height="600" fill="#f8f9fa" rx="10" ry="10" />
+  
+  <!-- Title -->
+  <text x="400" y="30" font-family="Arial" font-size="22" text-anchor="middle" font-weight="bold">Directory Monitoring Process Flow</text>
+  
+  <!-- Flow Diagram -->
+  
+  <!-- Start Node -->
+  <circle cx="400" cy="80" r="25" fill="#28a745" />
+  <text x="400" y="85" font-family="Arial" font-size="14" text-anchor="middle" fill="white">Start</text>
+  
+  <!-- Process Nodes -->
+  <rect x="300" y="130" width="200" height="60" fill="#ffffff" rx="5" ry="5" stroke="#007bff" stroke-width="2" />
+  <text x="400" y="165" font-family="Arial" font-size="14" text-anchor="middle">Configure Directory Paths</text>
+  
+  <rect x="300" y="220" width="200" height="60" fill="#ffffff" rx="5" ry="5" stroke="#007bff" stroke-width="2" />
+  <text x="400" y="255" font-family="Arial" font-size="14" text-anchor="middle">Setup FileSystemWatcher</text>
+  
+  <!-- Branch -->
+  <rect x="300" y="310" width="200" height="60" fill="#ffffff" rx="5" ry="5" stroke="#007bff" stroke-width="2" />
+  <text x="400" y="345" font-family="Arial" font-size="14" text-anchor="middle">Monitor for Changes</text>
+  
+  <!-- Left Branch - File Changes -->
+  <rect x="100" y="400" width="200" height="60" fill="#ffffff" rx="5" ry="5" stroke="#007bff" stroke-width="2" />
+  <text x="200" y="435" font-family="Arial" font-size="14" text-anchor="middle">File System Change Event</text>
+  
+  <rect x="100" y="490" width="200" height="60" fill="#ffffff" rx="5" ry="5" stroke="#007bff" stroke-width="2" />
+  <text x="200" y="525" font-family="Arial" font-size="14" text-anchor="middle">Process Single File</text>
+  
+  <!-- Right Branch - Scheduled Scan -->
+  <rect x="500" y="400" width="200" height="60" fill="#ffffff" rx="5" ry="5" stroke="#007bff" stroke-width="2" />
+  <text x="600" y="435" font-family="Arial" font-size="14" text-anchor="middle">Scheduled Timer Event</text>
+  
+  <rect x="500" y="490" width="200" height="60" fill="#ffffff" rx="5" ry="5" stroke="#007bff" stroke-width="2" />
+  <text x="600" y="525" font-family="Arial" font-size="14" text-anchor="middle">Scan All Directories</text>
+  
+  <!-- Converge -->
+  <rect x="300" y="530" width="200" height="60" fill="#d1e7dd" rx="5" ry="5" stroke="#28a745" stroke-width="2" />
+  <text x="400" y="545" font-family="Arial" font-size="14" text-anchor="middle">Manga File Scanner</text>
+  <text x="400" y="565" font-family="Arial" font-size="12" text-anchor="middle">Process Files → Update Database</text>
+  
+  <!-- Connecting Arrows -->
+  <line x1="400" y1="105" x2="400" y2="130" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="400" y1="190" x2="400" y2="220" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="400" y1="280" x2="400" y2="310" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Branch Arrows -->
+  <line x1="300" y1="340" x2="200" y2="400" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="500" y1="340" x2="600" y2="400" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Branch Process Arrows -->
+  <line x1="200" y1="460" x2="200" y2="490" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="600" y1="460" x2="600" y2="490" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Converge Arrows -->
+  <line x1="200" y1="550" x2="300" y2="560" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="600" y1="550" x2="500" y2="560" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Arrow Definition -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#333" />
+    </marker>
+  </defs>
+  
+  <!-- Process Explanations -->
+  <text x="100" y="385" font-family="Arial" font-size="12" text-anchor="middle" fill="#6c757d">Event Driven</text>
+  <text x="700" y="385" font-family="Arial" font-size="12" text-anchor="middle" fill="#6c757d">Timer Driven</text>
+  
+  <!-- Component Highlights -->
+  <text x="70" y="525" font-family="Arial" font-size="10" font-style="italic" fill="#6c757d">MangaFileScanner.ProcessMangaFileAsync</text>
+  <text x="710" y="525" font-family="Arial" font-size="10" font-style="italic" fill="#6c757d">MangaFileScanner.ScanDirectoryAsync</text>
+</svg>

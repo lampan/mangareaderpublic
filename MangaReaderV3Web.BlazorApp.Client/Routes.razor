@@ -1,0 +1,83 @@
+@using MangaReaderV3Web.BlazorApp.Client.Identity
+@using MangaReaderV3Web.BlazorApp.Client.Models
+
+<CascadingAuthenticationState>
+    <MudThemeProvider Theme="@_darkTheme" IsDarkMode="true" />
+    <MudDialogProvider />
+    <MudSnackbarProvider />
+    <MudPopoverProvider />
+    <Router AppAssembly="@typeof(MangaReaderV3Web.BlazorApp.Client._Imports).Assembly">
+        <Found Context="routeData">
+            <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)">
+                <Authorizing>
+                </Authorizing>
+                <NotAuthorized>
+                    @if (!context.User.Identity?.IsAuthenticated ?? true)
+                    {
+                        <RedirectToLogin />
+                    }
+                    else
+                    {
+                        <MudAlert Severity="Severity.Error" Class="my-2">You are not authorized to access this resource.</MudAlert>
+                    }
+                </NotAuthorized>
+            </AuthorizeRouteView>
+            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+        </Found>
+        <NotFound>
+            <PageTitle>Not found</PageTitle>
+            <LayoutView Layout="@typeof(Layout.MainLayout)">
+                <MudAlert Severity="Severity.Error" Class="my-2">Sorry, there's nothing at this address.</MudAlert>
+            </LayoutView>
+        </NotFound>
+    </Router>
+</CascadingAuthenticationState>
+
+@code {
+    private readonly MudTheme _darkTheme = new()
+    {
+        PaletteDark = new PaletteDark()
+        {
+            Black = "#1a1a2e",
+            Background = "#1e1e2f",
+            BackgroundGray = "#252538",
+            Surface = "#2a2a40",
+            DrawerBackground = "#1e1e2f",
+            DrawerText = "rgba(255,255,255,0.8)",
+            DrawerIcon = "rgba(255,255,255,0.6)",
+            AppbarBackground = "#252538",
+            AppbarText = "rgba(255,255,255,0.9)",
+            TextPrimary = "rgba(255,255,255,0.87)",
+            TextSecondary = "rgba(255,255,255,0.6)",
+            ActionDefault = "#a0a0b0",
+            ActionDisabled = "rgba(255,255,255,0.26)",
+            ActionDisabledBackground = "rgba(255,255,255,0.12)",
+            Divider = "rgba(255,255,255,0.12)",
+            DividerLight = "rgba(255,255,255,0.06)",
+            TableLines = "rgba(255,255,255,0.12)",
+            LinesDefault = "rgba(255,255,255,0.12)",
+            LinesInputs = "rgba(255,255,255,0.3)",
+            TextDisabled = "rgba(255,255,255,0.38)",
+            Primary = "#7c3aed",
+            PrimaryContrastText = "#ffffff",
+            Secondary = "#10b981",
+            SecondaryContrastText = "#ffffff",
+            Tertiary = "#06b6d4",
+            TertiaryContrastText = "#ffffff",
+            Info = "#3b82f6",
+            Success = "#22c55e",
+            Warning = "#f59e0b",
+            Error = "#ef4444",
+            Dark = "#1a1a2e",
+            DarkContrastText = "#ffffff",
+            HoverOpacity = 0.08,
+            GrayDefault = "#6b7280",
+            GrayLight = "#9ca3af",
+            GrayLighter = "#d1d5db",
+            GrayDark = "#4b5563",
+            GrayDarker = "#374151",
+            OverlayDark = "rgba(0,0,0,0.5)",
+            OverlayLight = "rgba(255,255,255,0.1)"
+        }
+    };
+}

@@ -1,0 +1,261 @@
+@page "/favorites"
+@using MangaReaderV3Web.Generated
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@inject IFavoritesClient FavoritesClient
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject NavigationManager NavigationManager
+
+<PageTitle>My Favorites</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <div class="d-flex align-center justify-space-between mb-6">
+        <MudText Typo="Typo.h3">My Favorites</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+            OnClick="CreateNewCategory" data-testid="new-list-btn">
+            New List
+        </MudButton>
+    </div>
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+    }
+    else if (!_categories.Any())
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mt-4" data-testid="empty-message">
+            You don't have any favorite lists yet. Create one to start organizing your manga!
+        </MudAlert>
+    }
+    else
+    {
+        <MudExpansionPanels MultiExpansion="true">
+            @foreach (var category in _categories)
+            {
+                <MudExpansionPanel Text="@category.Name" @onclick="() => LoadCategoryManga(category.FavoriteCategoryId)"
+                                   data-testid="favorite-category">
+                    <TitleContent>
+                        <div class="d-flex align-center w-100">
+                            <MudText Typo="Typo.h6">@category.Name</MudText>
+                            <div @onclick:stopPropagation="true" class="ml-2">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Default" Size="Size.Small"
+                                               OnClick="@((e) => RenameCategory(category))" />
+                            </div>
+                            <MudSpacer />
+                            <div @onclick:stopPropagation="true">
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                    OnClick="@(() => ConfirmDeleteCategory(category))" />
+                            </div>
+                        </div>
+                    </TitleContent>
+                    <ChildContent>
+                        @if (_categoryMangaLoading.GetValueOrDefault(category.FavoriteCategoryId))
+                        {
+                            <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Small" />
+                        }
+                        else if (!_categoryMangas.ContainsKey(category.FavoriteCategoryId) ||
+                        !_categoryMangas[category.FavoriteCategoryId].Any())
+                        {
+                            <MudText Typo="Typo.body2" Class="pa-4">This list is empty.</MudText>
+                        }
+                        else
+                        {
+                            <MudGrid>
+                                @foreach (var manga in _categoryMangas[category.FavoriteCategoryId])
+                                {
+                                    <MudItem xs="6" sm="4" md="3" lg="2">
+                                        <MudCard Elevation="2" Class="cursor-pointer" @onclick="() => NavigateToManga(manga.MangaId)">
+                                            <div style="position: relative;">
+                                                @if (manga.MangaId > 0)
+                                                {
+                                                    <MudCardMedia Image="@($"/api/Manga/thumbnail/{manga.MangaId}?v={manga.ThumbnailLastModified?.Ticks ?? 0}")" Height="200" />
+                                                }
+                                                else
+                                                {
+                                                    <div class="d-flex align-center justify-center bg-dark" style="height: 200px;">
+                                                        <MudIcon Icon="@Icons.Material.Filled.Image" Size="Size.Large" Color="Color.Info" />
+                                                    </div>
+                                                }
+                                                <div style="position: absolute; top: 4px; right: 4px;" @onclick:stopPropagation="true">
+                                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                                                   Variant="Variant.Filled"
+                                                                   OnClick="@((e) => RemoveMangaFromList(manga.MangaId, category, e))" />
+                                                </div>
+                                            </div>
+                                            <MudCardContent Class="pa-2">
+                                                <MudText Typo="Typo.body2" Class="text-truncate">@manga.Title</MudText>
+                                            </MudCardContent>
+                                        </MudCard>
+                                    </MudItem>
+                                }
+                            </MudGrid>
+                        }
+                    </ChildContent>
+                </MudExpansionPanel>
+            }
+        </MudExpansionPanels>
+    }
+</MudContainer>
+
+@code {
+    private List<FavoriteCategoryDto> _categories = new();
+    private Dictionary<int, List<MangaDTO>> _categoryMangas = new();
+    private Dictionary<int, bool> _categoryMangaLoading = new();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategories();
+    }
+
+    private async Task LoadCategories()
+    {
+        _loading = true;
+        try
+        {
+            var result = await FavoritesClient.GetCategoriesAsync();
+            _categories = result.ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading categories: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadCategoryManga(int categoryId)
+    {
+        if (_categoryMangas.ContainsKey(categoryId) && !_categoryMangaLoading.GetValueOrDefault(categoryId))
+            return;
+
+        _categoryMangaLoading[categoryId] = true;
+        try
+        {
+            var result = await FavoritesClient.GetFavoritesByCategoryAsync(categoryId);
+            _categoryMangas[categoryId] = result.ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading manga for this list: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _categoryMangaLoading[categoryId] = false;
+        }
+    }
+
+    private async Task CreateNewCategory()
+    {
+        var name = await PromptAsync("New Favorite List", "List Name");
+
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            try
+            {
+                await FavoritesClient.CreateCategoryAsync(name);
+                await LoadCategories();
+                Snackbar.Add("Category created!", Severity.Success);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Error creating category: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task RenameCategory(FavoriteCategoryDto category)
+    {
+        var newName = await PromptAsync("Rename List", "New Name", category.Name);
+        if (!string.IsNullOrWhiteSpace(newName) && newName != category.Name)
+        {
+            try
+            {
+                await FavoritesClient.UpdateCategoryAsync(category.FavoriteCategoryId, newName);
+                await LoadCategories();
+                Snackbar.Add("List renamed.", Severity.Success);
+            }
+            catch (Exception ex)
+            {
+                 Snackbar.Add($"Error renaming list: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task RemoveMangaFromList(int mangaId, FavoriteCategoryDto category, MouseEventArgs e)
+    {
+        bool? result = await DialogService.ShowMessageBox(
+           "Remove Manga",
+           "Are you sure you want to remove this manga from the list?",
+           yesText: "Remove", cancelText: "Cancel");
+
+        if (result == true)
+        {
+            try
+            {
+                await FavoritesClient.RemoveFavoriteAsync(mangaId, category.Name);
+
+                if (_categoryMangas.ContainsKey(category.FavoriteCategoryId))
+                    _categoryMangas.Remove(category.FavoriteCategoryId);
+
+                await LoadCategoryManga(category.FavoriteCategoryId);
+                StateHasChanged();
+                Snackbar.Add("Manga removed from list.", Severity.Success);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Error removing manga: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private async Task ConfirmDeleteCategory(FavoriteCategoryDto category)
+    {
+        bool? result = await DialogService.ShowMessageBox(
+        "Delete List",
+        $"Are you sure you want to delete '{category.Name}' and all manga in it?",
+        yesText: "Delete", cancelText: "Cancel");
+
+        if (result == true)
+        {
+            try
+            {
+                await FavoritesClient.DeleteCategoryAsync(category.FavoriteCategoryId);
+                await LoadCategories();
+                Snackbar.Add("List deleted.", Severity.Info);
+            }
+            catch (Exception ex)
+            {
+                Snackbar.Add($"Error deleting list: {ex.Message}", Severity.Error);
+            }
+        }
+    }
+
+    private void NavigateToManga(int mangaId)
+    {
+        NavigationManager.NavigateTo($"manga/{mangaId}");
+    }
+
+    private async Task<string?> PromptAsync(string title, string label, string defaultValue = "")
+    {
+        var parameters = new DialogParameters
+        {
+            ["Message"] = title,
+            ["Label"] = label,
+            ["Value"] = defaultValue
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true, MaxWidth = MaxWidth.Small, FullWidth = true };
+
+        var dialog = await DialogService.ShowAsync<PromptDialog>(title, parameters, options);
+        var result = await dialog.Result;
+
+        if (!result.Canceled)
+        {
+            return result.Data as string;
+        }
+        return null;
+    }
+}

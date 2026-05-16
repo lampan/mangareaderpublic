@@ -1,0 +1,93 @@
+@model MangaReaderV3Web.Htmx.Models.MangaDto
+
+<div class="card bg-base-300 shadow-xl border border-base-content/10 w-80 pointer-events-auto">
+    <div class="card-body p-3 gap-3">
+        <h4 class="font-bold text-sm leading-tight">@Model.Title</h4>
+
+        @if (Model.MangaSeries.Count > 0)
+        {
+            <div>
+                <div class="text-xs text-base-content/50 mb-1">Series</div>
+                <div class="flex flex-wrap gap-1">
+                    @foreach (var series in Model.MangaSeries.Take(16))
+                    {
+                        <a href="~/manga?search=@Uri.EscapeDataString($"series:\"{series.SeriesName}\"")"
+                           class="badge badge-xs badge-outline hover:badge-primary transition-colors">@series.SeriesName</a>
+                    }
+                    @if (Model.MangaSeries.Count > 16)
+                    {
+                        <span class="badge badge-xs badge-ghost">+@(Model.MangaSeries.Count - 16) more</span>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (Model.Parodies.Count > 0)
+        {
+            <div>
+                <div class="text-xs text-base-content/50 mb-1">Parodies</div>
+                <div class="flex flex-wrap gap-1">
+                    @foreach (var parody in Model.Parodies.Take(20))
+                    {
+                        <a href="~/manga?search=@Uri.EscapeDataString($"parody:\"{parody}\"")"
+                           class="badge badge-xs badge-outline hover:badge-primary transition-colors">@parody</a>
+                    }
+                    @if (Model.Parodies.Count > 20)
+                    {
+                        <span class="badge badge-xs badge-ghost">+@(Model.Parodies.Count - 20) more</span>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (Model.MangaEvents.Count > 0)
+        {
+            <div>
+                <div class="text-xs text-base-content/50 mb-1">Events</div>
+                <div class="flex flex-wrap gap-1">
+                    @foreach (var ev in Model.MangaEvents.Take(20))
+                    {
+                        <a href="~/manga?search=@Uri.EscapeDataString($"event:\"{ev.Name}\"")"
+                           class="badge badge-xs badge-outline hover:badge-primary transition-colors">@ev.Name</a>
+                    }
+                    @if (Model.MangaEvents.Count > 20)
+                    {
+                        <span class="badge badge-xs badge-ghost">+@(Model.MangaEvents.Count - 20) more</span>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (Model.MangaTags.Count > 0)
+        {
+            <div>
+                <div class="text-xs text-base-content/50 mb-1">Tags</div>
+                <div class="flex flex-wrap gap-1">
+                    @foreach (var tag in Model.MangaTags.Take(50))
+                    {
+                        var tagQuery = string.IsNullOrEmpty(tag.Prefix)
+                            ? $"\"{tag.TagName}\""
+                            : $"{tag.Prefix}:\"{tag.TagName}\"";
+                        <a href="~/manga?search=@Uri.EscapeDataString(tagQuery)"
+                           class="badge badge-xs badge-outline hover:badge-primary transition-colors">@tag.TagName</a>
+                    }
+                    @if (Model.MangaTags.Count > 50)
+                    {
+                        <span class="badge badge-xs badge-ghost">+@(Model.MangaTags.Count - 50) more</span>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="flex justify-end gap-2">
+            <a href="@Url.Page("/Read", new { id = Model.MangaId, pageNum = 1 })"
+               class="btn btn-primary btn-xs">
+                Read
+            </a>
+            <a href="@Url.Page("/Manga/Detail", new { id = Model.MangaId })"
+               class="btn btn-ghost btn-xs">
+                Details
+            </a>
+        </div>
+    </div>
+</div>

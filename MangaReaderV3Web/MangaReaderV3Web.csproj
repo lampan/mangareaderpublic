@@ -1,0 +1,65 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ServiceWorkerAssetsManifest>service-worker-assets.js</ServiceWorkerAssetsManifest>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <BlazorEnableCompression>true</BlazorEnableCompression>
+    <PublishTrimmed>true</PublishTrimmed>
+    <RunAOTCompilation>false</RunAOTCompilation>
+
+    <!-- Remove ICU globalization data (~2-3MB savings) - app is English-only -->
+    <!-- Japanese/Chinese text still displays correctly, just no culture-specific sorting -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="9.0.2" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="9.0.2" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="9.0.2" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.1" />
+    <PackageReference Include="MudBlazor" Version="8.3.0" />
+    <PackageReference Include="NSwag.MSBuild" Version="14.0.3">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="9.0.2" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="9.0.2" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.15.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="wwwroot\ts\" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TypeScriptCompileBlocked>true</TypeScriptCompileBlocked>
+    <TypeScriptToolsVersion>Latest</TypeScriptToolsVersion>
+  </PropertyGroup>
+  
+  <!-- NSwag Configuration -->
+  <PropertyGroup>
+    <RunPostBuildEvent>OnBuildSuccess</RunPostBuildEvent>
+  </PropertyGroup>
+
+  <!--
+    NSwag client regeneration is opt-in: pass /p:RegenerateApiClients=true to a build,
+    or run GenerateApiClient.ps1 manually, to refresh Generated/MangaApiClient.cs
+    and wwwroot/ts/mangaApiClient.ts against a running API.
+  -->
+  <Target Name="NSwag" BeforeTargets="Build" Condition="'$(RegenerateApiClients)' == 'true'">
+    <Message Text="Generating API clients..." Importance="High" />
+    <Exec Command="$(NSwagExe_Net80) openapi2csclient /input:http://localhost:5002/api-docs/v1/swagger.json /output:Generated/MangaApiClient.cs /namespace:MangaReaderV3Web.Generated /clientBaseClass:ClientBase /useHttpClientCreationMethod:true /generateClientInterfaces:true /clientBaseInterface:IClientBase /generateDtoTypes:true /injectHttpClient:true" ContinueOnError="true" />
+    <Exec Command="$(NSwagExe_Net80) openapi2tsclient /input:http://localhost:5002/swagger/v1/swagger.json /output:wwwroot/ts/mangaApiClient.ts /generateClientInterfaces:true" ContinueOnError="true" />
+  </Target>
+
+</Project>

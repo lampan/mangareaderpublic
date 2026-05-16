@@ -1,0 +1,33 @@
+# This file is used to override the main docker-compose.yml for the Dev environment.
+# It ensures that the persistent volumes (database, cache, queues) are NOT shared with the live application,
+# and it overrides the container names to avoid conflicts with the live app.
+
+services:
+  postgres:
+    container_name: mangareader-postgres-dev
+  
+  redis:
+    container_name: mangareader-redis-dev
+
+  rabbitmq:
+    container_name: mangareader-rabbitmq-dev
+
+  pgadmin:
+    container_name: mangareader-pgadmin-dev
+    profiles:
+      - tools
+  redisinsight:
+    container_name: mangareader-redisinsight-dev
+    profiles:
+      - tools
+
+volumes:
+  postgres-data:
+    name: mangareaderv3_dev_postgres-data
+    external: false
+  redis-data:
+    name: mangareaderv3_dev_redis-data
+    external: false
+  rabbitmq-data:
+    name: mangareaderv3_dev_rabbitmq-data
+    external: false

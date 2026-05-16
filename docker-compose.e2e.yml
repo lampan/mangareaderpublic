@@ -1,0 +1,186 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: mangareader-postgres-e2e
+    networks:
+      - e2e-net
+    environment:
+      - POSTGRES_USER=mangauser
+      - POSTGRES_PASSWORD=mangapassword
+      - POSTGRES_DB=mangareader
+    volumes:
+      - postgres-data-e2e:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U mangauser -d mangareader" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: mangareader-redis-e2e
+    networks:
+      - e2e-net
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: mangareader-rabbitmq-e2e
+    networks:
+      - e2e-net
+    environment:
+      - RABBITMQ_DEFAULT_USER=mangauser
+      - RABBITMQ_DEFAULT_PASS=mangapassword
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "check_running" ]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  migrations:
+    build:
+      context: .
+      dockerfile: MangaReaderV3.DbMigrator/Dockerfile
+    container_name: mangareader-migrations-e2e
+    networks:
+      - e2e-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DB_HOST=mangareader-postgres-e2e
+      - DB_PORT=5432
+      - DB_NAME=mangareader
+      - DB_USER=mangauser
+      - DB_PASSWORD=mangapassword
+    restart: on-failure
+
+  api:
+    build:
+      context: .
+      dockerfile: MangaReaderV3API/Dockerfile
+    container_name: mangareader-api-e2e
+    networks:
+      - e2e-net
+    volumes:
+      - ./Test/TestData:/app/testdata:ro
+    depends_on:
+      migrations:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Test
+      - ASPNETCORE_URLS=http://+:8080
+      - AppSettings__UseRealInfrastructure=true
+      - DB_HOST=mangareader-postgres-e2e
+      - DB_PORT=5432
+      - DB_NAME=mangareader
+      - DB_USER=mangauser
+      - DB_PASSWORD=mangapassword
+      - ConnectionStrings__Redis=redis:6379,allowAdmin=true
+      - Database__ApplyMigrationsAtStartup=false
+      - JWT__ValidAudience=http://api:8080
+      - JWT__ValidIssuer=http://api:8080
+      - JWT__Secret=JWTAuthenticationSecuredMangaReaderV3SecretKey
+      - RabbitMq__Password=mangapassword
+
+      - AppSettings__IsTestEnvironment=true
+      - Security__AuthRateLimit__Enabled=false
+
+  web:
+    build:
+      context: .
+      dockerfile: MangaReaderV3Web/Dockerfile
+    container_name: mangareader-web-e2e
+    networks:
+      - e2e-net
+    depends_on:
+      - api
+
+  web-blazor:
+    build:
+      context: .
+      dockerfile: MangaReaderV3Web.BlazorApp/Dockerfile
+    container_name: mangareader-web-blazor-e2e
+    networks:
+      - e2e-net
+    depends_on:
+      - api
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ApiBaseUrl=http://api:8080
+      - PathBase=/new
+
+  web-htmx:
+    build:
+      context: .
+      dockerfile: MangaReaderV3Web.Htmx/Dockerfile
+    container_name: mangareader-web-htmx-e2e
+    networks:
+      - e2e-net
+    depends_on:
+      - api
+    environment:
+      - ASPNETCORE_URLS=http://+:8080
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ApiBaseUrl=http://api:8080
+      - PathBase=/htmx
+      - DataProtection__KeyPath=/app/.keys
+    volumes:
+      - web-htmx-dpkeys-e2e:/app/.keys
+
+  gateway-e2e:
+    build:
+      context: ./gateway
+    container_name: mangareader-gateway-e2e
+    networks:
+      - e2e-net
+    depends_on:
+      - api
+      - web
+      - web-blazor
+      - web-htmx
+
+  playwright:
+    build:
+      context: ./MangaReaderV3.E2ETests
+      dockerfile: Dockerfile
+    container_name: mangareader-playwright
+    networks:
+      - e2e-net
+    working_dir: /app/MangaReaderV3.E2ETests
+    command: sh -c "sleep 15 && dotnet test --logger 'console;verbosity=normal' --logger 'trx;LogFileName=../../e2e_results.trx'"
+    volumes:
+      - .:/app
+      - /app/MangaReaderV3.E2ETests/bin # Avoid overwriting bin/obj from host if mismatch, but might check later
+      - /app/MangaReaderV3.E2ETests/obj
+    environment:
+      - BASE_URL=http://web:80
+      - GATEWAY_URL=http://gateway-e2e:80
+      - API_BASE_URL=http://api:8080
+      - E2E_ISOLATED=true
+      - DB_HOST=mangareader-postgres-e2e
+    depends_on:
+      - web
+      - web-blazor
+      - web-htmx
+      - gateway-e2e
+      - api
+    ipc: host # Recommended for Playwright
+
+volumes:
+  postgres-data-e2e:
+  web-htmx-dpkeys-e2e:
+
+
+networks:
+  e2e-net:
+    driver: bridge

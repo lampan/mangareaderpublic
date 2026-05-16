@@ -1,0 +1,18 @@
+{
+    "archives": [
+        {
+            "arcid": "0000000000000000000000000000000000000001",
+            "filename": "Sample Series Vol 01",
+            "tags": "series:sample series,artist:demo artist,category:manga,language:english",
+            "thumbhash": "0000000000000000000000000000000000000001",
+            "title": "Sample Series Vol 01"
+        },
+        {
+            "arcid": "0000000000000000000000000000000000000002",
+            "filename": "Example Comic Issue 1",
+            "tags": "series:example comic,artist:placeholder author,category:manga,language:english",
+            "thumbhash": "0000000000000000000000000000000000000002",
+            "title": "Example Comic Issue 1"
+        }
+    ]
+}

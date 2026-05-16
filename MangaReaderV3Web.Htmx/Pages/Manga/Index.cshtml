@@ -1,0 +1,9 @@
+@page
+@model MangaReaderV3Web.Htmx.Pages.Manga.IndexModel
+@{
+    ViewData["Title"] = "Library";
+}
+
+<div id="manga-list-content" hx-on:htmx:after-swap="htmxScrollToTop()">
+    <partial name="Manga/_ListContentPartial" model="Model" />
+</div>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <RunConfiguration>
+    <ResultsDirectory>./TestResults</ResultsDirectory>
+
+    <TestSessionTimeout>300000</TestSessionTimeout>
+    <EnvironmentVariables>
+      <DOTNET_ENVIRONMENT>Test</DOTNET_ENVIRONMENT>
+      <ASPNETCORE_ENVIRONMENT>Test</ASPNETCORE_ENVIRONMENT>
+    </EnvironmentVariables>
+  </RunConfiguration>
+  <LoggerRunSettings>
+    <Loggers>
+      <Logger friendlyName="console" enabled="True">
+        <Configuration>
+          <Verbosity>minimal</Verbosity>
+        </Configuration>
+      </Logger>
+      <Logger friendlyName="trx" enabled="True">
+        <Configuration>
+          <LogFileName>test-results.trx</LogFileName>
+        </Configuration>
+      </Logger>
+    </Loggers>
+  </LoggerRunSettings>
+  <TestRunParameters>
+    <Parameter name="LogLevel:Default" value="Warning" />
+    <Parameter name="LogLevel:Microsoft" value="Warning" />
+    <Parameter name="LogLevel:Microsoft.EntityFrameworkCore" value="Warning" />
+    <Parameter name="LogLevel:Microsoft.EntityFrameworkCore.Database.Command" value="None" />
+    <Parameter name="LogLevel:MangaReaderAPI" value="Warning" />
+  </TestRunParameters>
+
+</RunSettings> 

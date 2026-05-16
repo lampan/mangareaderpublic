@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="mangadark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - MangaReader V3</title>
+    <link rel="stylesheet" href="~/css/site.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site-overrides.css" asp-append-version="true" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons&amp;display=swap" />
+</head>
+<body class="bg-base-100 text-base-content min-h-screen">
+
+    <!-- App Bar -->
+    <header class="navbar bg-base-200 shadow-lg sticky top-0 z-50 px-4">
+        <div class="navbar-start">
+            <label for="nav-drawer" class="btn btn-ghost btn-square drawer-button lg:hidden">
+                <span class="material-icons">menu</span>
+            </label>
+            <a href="~/manga" class="btn btn-ghost text-xl font-bold text-primary normal-case">
+                MangaReader V3
+            </a>
+        </div>
+        <div class="navbar-end gap-2">
+            <!-- Site Switcher -->
+            <div class="dropdown dropdown-end">
+                <div tabindex="0" role="button" class="btn btn-ghost btn-square tooltip tooltip-bottom" data-tip="Switch version">
+                    <span class="material-icons">swap_horiz</span>
+                </div>
+                @{
+                    var currentPathAndQuery = Context.Request.Path + Context.Request.QueryString;
+                    var strippedPath = currentPathAndQuery;
+                    if (strippedPath.StartsWith("/htmx", StringComparison.OrdinalIgnoreCase))
+                        strippedPath = strippedPath["/htmx".Length..];
+
+                    // Also strip any /htmx prefix embedded in a returnUrl query param so the
+                    // classic/new apps don't redirect back into HTMX paths after login.
+                    var qIdx = strippedPath.IndexOf("returnUrl=", StringComparison.OrdinalIgnoreCase);
+                    if (qIdx >= 0)
+                    {
+                        var valStart = qIdx + "returnUrl=".Length;
+                        var valEnd = strippedPath.IndexOf('&', valStart);
+                        var rawVal = valEnd < 0 ? strippedPath[valStart..] : strippedPath[valStart..valEnd];
+                        var decoded = Uri.UnescapeDataString(rawVal);
+                        if (decoded.StartsWith("/htmx", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var fixedDecoded = decoded["/htmx".Length..];
+                            var fixedRaw = Uri.EscapeDataString(fixedDecoded);
+                            strippedPath = strippedPath[..valStart] + fixedRaw + (valEnd < 0 ? "" : strippedPath[valEnd..]);
+                        }
+                    }
+
+                    strippedPath = NormalizeLegacyPath(strippedPath);
+                    if (string.IsNullOrEmpty(strippedPath)) strippedPath = "/manga";
+                }
+                <ul tabindex="0" class="dropdown-content menu bg-base-300 rounded-box z-50 w-52 p-2 shadow-xl">
+                    <li><a href="@strippedPath" class="flex gap-2"><span class="material-icons text-sm">web</span> Classic (Blazor WASM)</a></li>
+                    <li><a href="/new@(strippedPath)" class="flex gap-2"><span class="material-icons text-sm">auto_awesome</span> New (Blazor Web)</a></li>
+                    <li class="disabled"><a class="flex gap-2 text-primary"><span class="material-icons text-sm">bolt</span> HTMX (Current)</a></li>
+                </ul>
+            </div>
+
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <span class="text-sm text-base-content/70 hidden sm:inline">
+                    @(Context.Session.GetString("Username") ?? User.Identity!.Name)
+                </span>
+                <a href="~/logout" class="btn btn-ghost btn-sm">
+                    <span class="material-icons text-sm">logout</span>
+                    <span class="hidden sm:inline">Logout</span>
+                </a>
+            }
+            else
+            {
+                <a href="~/login" class="btn btn-primary btn-sm">
+                    <span class="material-icons text-sm">login</span>
+                    <span class="hidden sm:inline">Login</span>
+                </a>
+            }
+        </div>
+    </header>
+
+    <!-- Drawer layout -->
+    <div class="drawer lg:drawer-open">
+        <input id="nav-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+            <!-- Main content -->
+            <main class="p-4 md:p-6">
+                @RenderBody()
+            </main>
+        </div>
+
+        <!-- Nav sidebar -->
+        <div class="drawer-side z-40">
+            <label for="nav-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+            <nav class="menu bg-base-200 min-h-full w-64 p-4 pt-20 lg:pt-4">
+                <ul>
+                    <li>
+                        <a href="~/manga" class="flex gap-3 @(IsActive("/manga") ? "active" : "")">
+                            <span class="material-icons">home</span> Library
+                        </a>
+                    </li>
+                    <li>
+                        <a href="~/favorites" class="flex gap-3 @(IsActive("/favorites") ? "active" : "")">
+                            <span class="material-icons">favorite</span> Favorites
+                        </a>
+                    </li>
+                    @if (User.Identity?.IsAuthenticated == true)
+                    {
+                        <li>
+                            <a href="~/progress" class="flex gap-3 @(IsActive("/progress") ? "active" : "")">
+                                <span class="material-icons">auto_stories</span> Reading Progress
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        </div>
+    </div>
+
+    <!-- Favorites modal (shared across all pages with layout) -->
+    <dialog id="fav-modal" class="modal">
+        <div class="modal-box bg-base-200 max-w-sm" id="fav-modal-content">
+            <div class="flex justify-center py-8">
+                <span class="loading loading-spinner loading-md"></span>
+            </div>
+        </div>
+        <form method="dialog" class="modal-backdrop">
+            <button>close</button>
+        </form>
+    </dialog>
+
+    <script src="~/lib/htmx.min.js" asp-append-version="true"></script>
+    <script>
+        // Keep history snapshots for quick back/forward, but cap size to avoid storage pressure.
+        if (window.htmx) {
+            window.htmx.config.historyCacheSize = 4;
+        }
+
+        // Scroll to top of whichever container DaisyUI is actually scrolling.
+        // Called from hx-on:htmx:after-swap on persistent target elements (e.g. #manga-list-content).
+        function htmxScrollToTop() {
+            window.scrollTo(0, 0);
+            var dc = document.querySelector('.drawer-content');
+            if (dc) dc.scrollTop = 0;
+        }
+
+        // Open the shared favorites modal and load its content via HTMX.
+        var _favBaseUrl = '@Url.Page("/Favorites")';
+        function openFavModal(mangaId) {
+            document.getElementById('fav-modal-content').innerHTML =
+                '<div class="flex justify-center py-8"><span class="loading loading-spinner loading-md"></span></div>';
+            document.getElementById('fav-modal').showModal();
+            htmx.ajax('GET', _favBaseUrl + '?handler=Modal&mangaId=' + mangaId,
+                { target: '#fav-modal-content', swap: 'innerHTML' });
+        }
+    </script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>
+
+@functions {
+    private static string NormalizeLegacyPath(string pathAndQuery)
+    {
+        if (string.IsNullOrEmpty(pathAndQuery))
+            return pathAndQuery;
+
+        var queryIndex = pathAndQuery.IndexOf('?');
+        var path = queryIndex >= 0 ? pathAndQuery[..queryIndex] : pathAndQuery;
+        var query = queryIndex >= 0 ? pathAndQuery[queryIndex..] : string.Empty;
+
+        if (path.Equals("/Manga", StringComparison.OrdinalIgnoreCase) ||
+            path.Equals("/Manga/Index", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"/manga{query}";
+        }
+
+        const string legacyDetailPrefix = "/Manga/Detail/";
+        if (path.StartsWith(legacyDetailPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var idPart = path[legacyDetailPrefix.Length..];
+            return $"/manga/{idPart}{query}";
+        }
+
+        return $"{path}{query}";
+    }
+
+    private bool IsActive(string path)
+    {
+        var currentPath = Context.Request.Path.Value ?? "";
+        return currentPath.StartsWith(path, StringComparison.OrdinalIgnoreCase);
+    }
+}

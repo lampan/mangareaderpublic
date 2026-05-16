@@ -1,0 +1,41 @@
+sequenceDiagram
+    participant Client
+    participant MC as MangaController
+    participant MR as MangaRepository
+    participant CS as CacheService
+    participant DB as DatabaseQuery<T>
+    participant DBC as AppDbContext
+    participant MM as MangaMapper
+    
+    Client->>MC: GET /api/Manga/{id}
+    
+    MC->>MR: GetByIdAsync(id, includeNavigationProperties)
+    
+    MR->>CS: GetFromCacheAsync<MangaDTO>(cacheKey)
+    
+    alt Cache Hit
+        CS-->>MR: Return cached MangaDTO
+    else Cache Miss
+        CS-->>MR: Return null
+        
+        MR->>DB: QueryAsync()
+        DB->>DBC: CreateDbContextAsync()
+        DBC-->>DB: Return DbContext
+        
+        alt Include Navigation Properties
+            DB->>DB: IncludeAllNavigationProperties(query)
+        end
+        
+        DB->>DBC: FirstOrDefaultAsync(query, m => m.MangaId == id)
+        DBC-->>DB: Return manga entity
+        DB-->>MR: Return manga entity
+        
+        MR->>MM: ToDto()
+        MM-->>MR: Return MangaDTO
+        
+        MR->>CS: AddToCacheAsync(cacheKey, mangaDTO, timeSpan)
+    end
+    
+    MR-->>MC: Return MangaDTO
+    
+    MC-->>Client: HTTP 200 OK with MangaDTO

@@ -1,0 +1,75 @@
+@page
+@model MangaReaderV3Web.Htmx.Pages.FavoritesModel
+@{
+    ViewData["Title"] = "Favorites";
+}
+
+<div class="max-w-4xl mx-auto space-y-6">
+    <h1 class="text-2xl font-bold flex items-center gap-2">
+        <span class="material-icons text-error">favorite</span>
+        Favorites
+    </h1>
+
+    <!-- Create category -->
+    <form class="flex gap-2"
+          hx-post="@Url.Page("/Favorites", "CreatePageCategory")"
+          hx-swap="none">
+        <input type="text" name="name" class="input input-bordered flex-1" placeholder="New category name..." required />
+        <button type="submit" class="btn btn-primary gap-2">
+            <span class="material-icons text-sm">add</span>
+            Create
+        </button>
+    </form>
+
+    <!-- Category list -->
+    @if (Model.Categories.Count == 0)
+    {
+        <div class="flex flex-col items-center justify-center min-h-[40vh] gap-4 text-base-content/50">
+            <span class="material-icons text-6xl">favorite_border</span>
+            <p class="text-lg">No categories yet. Create one above to get started!</p>
+            <a href="~/manga" class="btn btn-primary">Browse Library</a>
+        </div>
+    }
+    else
+    {
+        <div class="space-y-4">
+            @foreach (var cat in Model.Categories)
+            {
+                <div class="card bg-base-200 shadow" id="fav-category-@cat.FavoriteCategoryId">
+                    <div class="card-body p-4">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <h2 class="card-title text-lg">
+                                <span class="material-icons text-error">favorite</span>
+                                @cat.Name
+                            </h2>
+                            <div class="flex gap-2">
+                                <button type="button"
+                                        class="btn btn-ghost btn-sm gap-1"
+                                        hx-get="@Url.Page("/Favorites", "CategoryManga", new { categoryId = cat.FavoriteCategoryId, categoryName = cat.Name })"
+                                        hx-target="#fav-manga-@cat.FavoriteCategoryId"
+                                        hx-swap="innerHTML"
+                                        hx-trigger="click"
+                                        hx-indicator="#fav-load-indicator-@cat.FavoriteCategoryId">
+                                    <span class="material-icons text-sm">photo_library</span>
+                                    View
+                                    <span id="fav-load-indicator-@cat.FavoriteCategoryId"
+                                          class="loading loading-spinner loading-xs htmx-indicator"></span>
+                                </button>
+                                <button type="button"
+                                        class="btn btn-ghost btn-sm btn-square text-error tooltip tooltip-left"
+                                        data-tip="Delete category"
+                                        hx-post="@Url.Page("/Favorites", "DeleteCategory", new { categoryId = cat.FavoriteCategoryId })"
+                                        hx-target="#fav-category-@cat.FavoriteCategoryId"
+                                        hx-swap="outerHTML"
+                                        hx-confirm="Delete category '@cat.Name'?">
+                                    <span class="material-icons text-sm">delete</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div id="fav-manga-@cat.FavoriteCategoryId"></div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>

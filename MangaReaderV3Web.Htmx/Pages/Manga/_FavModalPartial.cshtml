@@ -1,0 +1,50 @@
+@using MangaReaderV3Web.Htmx.Models
+@{
+    var mangaId    = (int)ViewData["MangaId"]!;
+    var categories = (List<FavoriteCategoryDto>)ViewData["Categories"]!;
+    var inCats     = (HashSet<string>)ViewData["InCategories"]!;
+}
+
+<h3 class="font-bold text-lg mb-4">Add to Favorites</h3>
+
+@if (categories.Count == 0)
+{
+    <p class="text-base-content/50 text-sm mb-4">No categories yet. Create one below.</p>
+}
+else
+{
+    <div class="space-y-1 max-h-64 overflow-y-auto mb-4 pr-1">
+        @foreach (var cat in categories)
+        {
+            var isIn = inCats.Contains(cat.Name);
+            <button type="button"
+                    class="btn btn-sm w-full justify-start gap-2 @(isIn ? "btn-error btn-outline" : "btn-ghost")"
+                    hx-post="@Url.Page("/Favorites", "Toggle", new { mangaId, categoryName = cat.Name, add = !isIn })"
+                    hx-target="#fav-modal-content"
+                    hx-swap="innerHTML">
+                <span class="material-icons text-sm">@(isIn ? "favorite" : "favorite_border")</span>
+                @cat.Name
+            </button>
+        }
+    </div>
+}
+
+<div class="divider text-xs my-2">New category</div>
+<form hx-post="@Url.Page("/Favorites", "CreateModalCategory", new { mangaId })"
+      hx-target="#fav-modal-content"
+      hx-swap="innerHTML"
+      class="flex gap-2">
+    <input type="text" name="newCategoryName"
+           class="input input-bordered input-sm flex-1"
+           placeholder="Category name..."
+           required />
+    <button type="submit" class="btn btn-sm btn-primary">Create</button>
+</form>
+
+<div class="modal-action mt-3">
+    <button type="button"
+            class="btn btn-ghost btn-sm"
+            onclick="document.getElementById('fav-modal').close()">
+        Close
+    </button>
+</div>

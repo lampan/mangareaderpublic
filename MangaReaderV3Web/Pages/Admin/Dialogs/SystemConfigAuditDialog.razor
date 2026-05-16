@@ -1,0 +1,80 @@
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIcon Icon="@Icons.Material.Filled.History" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">Audit History</MudText>
+        </MudStack>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else if (_history == null || _history.Count == 0)
+        {
+            <MudText>No history found for this setting.</MudText>
+        }
+        else
+        {
+            <MudTable Items="@_history" Dense="true" Hover="true" Striped="true">
+                <HeaderContent>
+                    <MudTh>Date</MudTh>
+                    <MudTh>User</MudTh>
+                    <MudTh>Old Value</MudTh>
+                    <MudTh>New Value</MudTh>
+                    <MudTh>Reason</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.ChangedAt.LocalDateTime.ToString("g")</MudTd>
+                    <MudTd>@context.ChangedBy</MudTd>
+                    <MudTd><MudText Typo="Typo.body2" Color="Color.Error">@(context.OldValue ?? "-")</MudText></MudTd>
+                    <MudTd><MudText Typo="Typo.body2" Color="Color.Success">@context.NewValue</MudText></MudTd>
+                    <MudTd>@(context.ChangeReason ?? "-")</MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter] public string ConfigKey { get; set; } = "";
+
+    private List<AuditEntry>? _history;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _history = await Http.GetFromJsonAsync<List<AuditEntry>>($"api/systemconfig/{Uri.EscapeDataString(ConfigKey)}/history");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to load history: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private class AuditEntry
+    {
+        public long Id { get; set; }
+        public string Key { get; set; } = "";
+        public string? OldValue { get; set; }
+        public string NewValue { get; set; } = "";
+        public string ChangedBy { get; set; } = "";
+        public DateTimeOffset ChangedAt { get; set; }
+        public string? ChangeReason { get; set; }
+    }
+}

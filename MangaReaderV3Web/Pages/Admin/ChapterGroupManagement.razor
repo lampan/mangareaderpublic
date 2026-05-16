@@ -1,0 +1,296 @@
+@page "/admin/chapter-groups"
+@using MangaReaderV3Web.Generated
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject IChapterGroupClient ChapterGroupClient
+@inject IMangaClient MangaClient
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+
+<PageTitle>Chapter Group Management</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudText Typo="Typo.h3" Class="mb-4">Chapter Group Management</MudText>
+    <MudText Typo="Typo.body2" Class="mb-4">
+        Manage chapter groups to link related manga together as a series.
+    </MudText>
+
+    <MudGrid>
+        <!-- Create New Group -->
+        <MudItem xs="12" md="4">
+            <MudPaper Class="pa-4" Elevation="3">
+                <MudText Typo="Typo.h6" Class="mb-3">Create New Group</MudText>
+                <MudTextField @bind-Value="_newGroupTitle" Label="Group Title" Variant="Variant.Outlined"
+                              FullWidth="true" Class="mb-2" />
+                <MudTextField @bind-Value="_newGroupDescription" Label="Description (optional)" Variant="Variant.Outlined"
+                              FullWidth="true" Lines="2" Class="mb-3" />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true"
+                           OnClick="CreateGroupAsync" Disabled="@string.IsNullOrWhiteSpace(_newGroupTitle)"
+                           data-testid="create-group-button">
+                    Create Group
+                </MudButton>
+            </MudPaper>
+        </MudItem>
+
+        <!-- Groups List -->
+        <MudItem xs="12" md="8">
+            <MudPaper Class="pa-4" Elevation="3">
+                <div class="d-flex justify-space-between align-center mb-3">
+                    <MudText Typo="Typo.h6">Existing Groups</MudText>
+                    <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="LoadGroupsAsync"
+                               StartIcon="@Icons.Material.Filled.Refresh">
+                        Refresh
+                    </MudButton>
+                </div>
+
+                @if (_loading)
+                {
+                    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+                }
+                else if (_groups.Count == 0)
+                {
+                    <MudAlert Severity="Severity.Info">No chapter groups created yet.</MudAlert>
+                }
+                else
+                {
+                    <MudExpansionPanels MultiExpansion="true">
+                        @foreach (var group in _groups)
+                        {
+                            <MudExpansionPanel Text="@group.Title" ExpandedChanged="@(async (bool expanded) => await OnGroupExpanded(expanded, group.Id))">
+                                <TitleContent>
+                                    <div class="d-flex align-center gap-2">
+                                        <MudIcon Icon="@Icons.Material.Filled.MenuBook" />
+                                        <MudText Typo="Typo.body1">@group.Title</MudText>
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Info">@group.Chapters.Count chapters</MudChip>
+                                    </div>
+                                </TitleContent>
+                                <ChildContent>
+                                    @if (!string.IsNullOrEmpty(group.Description))
+                                    {
+                                        <MudText Typo="Typo.body2" Class="mb-3">@group.Description</MudText>
+                                    }
+
+                                    <!-- Chapters List -->
+                                    @if (group.Chapters.Count > 0)
+                                    {
+                                        <MudTable Items="@group.Chapters.OrderBy(c => c.ChapterNumber)" Dense="true" Hover="true" Elevation="0">
+                                            <HeaderContent>
+                                                <MudTh>Ch #</MudTh>
+                                                <MudTh>Title</MudTh>
+                                                <MudTh>Manga</MudTh>
+                                                <MudTh>Actions</MudTh>
+                                            </HeaderContent>
+                                            <RowTemplate>
+                                                <MudTd>@context.ChapterNumber</MudTd>
+                                                <MudTd>@(context.ChapterTitle ?? "-")</MudTd>
+                                                <MudTd>
+                                                    <MudLink Href="@($"/manga/{context.MangaId}")">@context.MangaTitle</MudLink>
+                                                </MudTd>
+                                                <MudTd>
+                                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                                                                   Color="Color.Error" OnClick="@(() => UnlinkMangaAsync(group.Id, context.MangaId))" />
+                                                </MudTd>
+                                            </RowTemplate>
+                                        </MudTable>
+                                    }
+                                    else
+                                    {
+                                        <MudAlert Severity="Severity.Info" Dense="true">No chapters linked yet.</MudAlert>
+                                    }
+
+                                    <MudDivider Class="my-3" />
+
+                                    <!-- Add Chapter Form -->
+                                    <MudText Typo="Typo.subtitle2" Class="mb-2">Add Chapter</MudText>
+                                    <div class="d-flex gap-2 align-end flex-wrap">
+                                        <MudNumericField @bind-Value="_linkMangaId" Label="Manga ID" Variant="Variant.Outlined"
+                                                         Margin="Margin.Dense" Style="max-width: 120px;" Min="1" />
+                                        <MudNumericField @bind-Value="_linkChapterNumber" Label="Chapter #" Variant="Variant.Outlined"
+                                                         Margin="Margin.Dense" Style="max-width: 100px;" Min="1" />
+                                        <MudTextField @bind-Value="_linkChapterTitle" Label="Chapter Title (optional)" Variant="Variant.Outlined"
+                                                      Margin="Margin.Dense" Style="max-width: 200px;" />
+                                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                                                   OnClick="@(() => LinkMangaAsync(group.Id))" Disabled="@(_linkMangaId <= 0)"
+                                                   data-testid="add-chapter-button">
+                                            Add
+                                        </MudButton>
+                                    </div>
+
+                                    <MudDivider Class="my-3" />
+
+                                    <!-- Group Actions -->
+                                    <div class="d-flex gap-2">
+                                        <MudButton Variant="Variant.Outlined" Color="Color.Error" Size="Size.Small"
+                                                   OnClick="@(() => DeleteGroupAsync(group.Id))"
+                                                   StartIcon="@Icons.Material.Filled.Delete"
+                                                   data-testid="delete-group-button">
+                                            Delete Group
+                                        </MudButton>
+                                    </div>
+                                </ChildContent>
+                            </MudExpansionPanel>
+                        }
+                    </MudExpansionPanels>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudContainer>
+
+@code {
+    private List<MangaChapterGroupDTO> _groups = new();
+    private bool _loading = true;
+    private string _newGroupTitle = "";
+    private string _newGroupDescription = "";
+
+    // Link manga form
+    private int _linkMangaId;
+    private int _linkChapterNumber = 1;
+    private string _linkChapterTitle = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadGroupsAsync();
+    }
+
+    private async Task LoadGroupsAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+
+        try
+        {
+            var groups = await ChapterGroupClient.GetAllGroupsAsync();
+            _groups = groups.ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading groups: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnGroupExpanded(bool expanded, int groupId)
+    {
+        if (expanded)
+        {
+            // Refresh group details when expanded
+            try
+            {
+                var group = await ChapterGroupClient.GetGroupAsync(groupId);
+                var index = _groups.FindIndex(g => g.Id == groupId);
+                if (index >= 0)
+                {
+                    _groups[index] = group;
+                    StateHasChanged();
+                }
+            }
+            catch { /* Ignore */ }
+        }
+    }
+
+    private async Task CreateGroupAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newGroupTitle)) return;
+
+        try
+        {
+            var request = new CreateChapterGroupRequest
+            {
+                Title = _newGroupTitle.Trim(),
+                Description = string.IsNullOrWhiteSpace(_newGroupDescription) ? null : _newGroupDescription.Trim()
+            };
+            var group = await ChapterGroupClient.CreateGroupAsync(request);
+            _groups.Insert(0, group);
+            _newGroupTitle = "";
+            _newGroupDescription = "";
+            Snackbar.Add("Group created!", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error creating group: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task DeleteGroupAsync(int groupId)
+    {
+        var result = await DialogService.ShowMessageBox(
+            "Delete Group?",
+            "Are you sure you want to delete this group and all its chapter links?",
+            yesText: "Delete",
+            noText: "Cancel");
+
+        if (result != true) return;
+
+        try
+        {
+            await ChapterGroupClient.DeleteGroupAsync(groupId);
+            _groups.RemoveAll(g => g.Id == groupId);
+            Snackbar.Add("Group deleted!", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error deleting group: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task LinkMangaAsync(int groupId)
+    {
+        if (_linkMangaId <= 0) return;
+
+        try
+        {
+            var request = new LinkMangaToChapterRequest
+            {
+                MangaId = _linkMangaId,
+                ChapterNumber = _linkChapterNumber,
+                ChapterTitle = string.IsNullOrWhiteSpace(_linkChapterTitle) ? null : _linkChapterTitle.Trim()
+            };
+            var link = await ChapterGroupClient.LinkMangaAsync(groupId, request);
+
+            // Refresh the group to get the updated chapter list with manga title
+            var group = await ChapterGroupClient.GetGroupAsync(groupId);
+            var index = _groups.FindIndex(g => g.Id == groupId);
+            if (index >= 0)
+            {
+                _groups[index] = group;
+            }
+
+            _linkMangaId = 0;
+            _linkChapterNumber = 1;
+            _linkChapterTitle = "";
+            Snackbar.Add("Manga linked!", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error linking manga: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task UnlinkMangaAsync(int groupId, int mangaId)
+    {
+        try
+        {
+            await ChapterGroupClient.UnlinkMangaAsync(groupId, mangaId);
+
+            var group = _groups.FirstOrDefault(g => g.Id == groupId);
+            if (group != null)
+            {
+                var chapter = group.Chapters.FirstOrDefault(c => c.MangaId == mangaId);
+                if (chapter != null)
+                {
+                    group.Chapters.Remove(chapter);
+                }
+            }
+            Snackbar.Add("Manga unlinked!", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error unlinking manga: {ex.Message}", Severity.Error);
+        }
+    }
+}

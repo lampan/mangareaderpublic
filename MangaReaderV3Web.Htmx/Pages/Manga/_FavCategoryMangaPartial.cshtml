@@ -1,0 +1,51 @@
+@using MangaReaderV3Web.Htmx.Models
+@{
+    var manga        = (List<MangaDto>)ViewData["Manga"]!;
+    var categoryId   = (int)ViewData["CategoryId"]!;
+    var categoryName = (string)ViewData["CategoryName"]!;
+}
+
+@if (manga.Count == 0)
+{
+    <p class="text-base-content/50 text-sm mt-3">No manga in this category.</p>
+}
+else
+{
+    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 mt-3">
+        @foreach (var m in manga)
+        {
+            <div class="manga-card card bg-base-300 shadow hover:shadow-xl">
+                <figure class="thumbnail-container relative">
+                    <a href="@Url.Page("/Read", new { id = m.MangaId, pageNum = 1 })"
+                       class="block w-full h-full"
+                       aria-label="Read @m.Title">
+                        <img src="/api/Manga/thumbnail/@m.MangaId"
+                             alt="@m.Title"
+                             loading="lazy"
+                             class="bg-base-300"
+                             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                        <div class="hidden items-center justify-center bg-base-300 w-full h-full">
+                            <span class="material-icons text-4xl text-base-content/30">image</span>
+                        </div>
+                    </a>
+                    <div class="absolute top-0 left-0 right-0 bg-gradient-to-b from-black/85 to-transparent p-2">
+                        <a href="@Url.Page("/Manga/Detail", new { id = m.MangaId })"
+                           class="text-xs text-white font-semibold leading-tight line-clamp-2 hover:text-primary transition">
+                            @m.Title
+                        </a>
+                    </div>
+                    <div class="absolute bottom-2 right-2">
+                        <button type="button"
+                                class="btn btn-error btn-xs gap-1"
+                                hx-post="@Url.Page("/Favorites", "RemoveManga", new { mangaId = m.MangaId, categoryName, categoryId })"
+                                hx-target="#fav-manga-@categoryId"
+                                hx-swap="innerHTML"
+                                title="Remove from @categoryName">
+                            <span class="material-icons text-xs">heart_broken</span>
+                        </button>
+                    </div>
+                </figure>
+            </div>
+        }
+    </div>
+}

@@ -1,0 +1,59 @@
+sequenceDiagram
+    participant FS as File System
+    participant MDWS as MangaDirectoryWatcherService
+    participant MFS as MangaFileScanner
+    participant FPS as FileProcessingService
+    participant MMR as MangaMetadataReader
+    participant MR as MangaRepository
+    participant MRH as MangaRelationshipHandler
+    participant DB as Database
+
+    Note over MDWS: Starts monitoring directories
+
+    alt New File Added
+        FS->>MDWS: File system event (Created)
+        MDWS->>MFS: ProcessMangaFileAsync(filePath)
+    else Manual Scan Triggered
+        MDWS->>MFS: ScanDirectoryAsync(directoryPath)
+    end
+
+    MFS->>FPS: CalculateFileHashAsync(filePath)
+    FPS-->>MFS: Return fileHash
+    
+    MFS->>MR: SearchByFileHashAsync(fileHash)
+    MR-->>MFS: Return existing manga (if any)
+    
+    alt File Not in Database
+        MFS->>FPS: ParseFilename(filePath)
+        FPS-->>MFS: Return extracted metadata
+        
+        MFS->>MMR: ExtractMetadataFromArchiveAsync(filePath)
+        MMR-->>MFS: Return metadata from archive
+        
+        MFS->>FPS: CreateThumbnailAsync(filePath)
+        FPS-->>MFS: Return thumbnail path
+        
+        MFS->>MR: CreateAsync(manga)
+        MR->>MRH: ProcessAllRelationshipsAsync(manga, relations)
+        
+        par Process Relationships
+            MRH->>MRH: ProcessTagsAsync
+            MRH->>MRH: ProcessAuthorsAsync
+            MRH->>MRH: ProcessArtistsAsync
+            MRH->>MRH: ProcessEventsAsync
+            MRH->>MRH: ProcessGroupsAsync
+            MRH->>MRH: ProcessSeriesAsync
+            MRH->>MRH: ProcessMagazinesAsync
+        end
+        
+        MRH->>DB: Insert/update relationships
+        DB-->>MRH: Confirm changes
+        
+        MR->>DB: Insert manga record
+        DB-->>MR: Confirm insertion
+        MR-->>MFS: Return created manga
+    else File Already in Database
+        Note over MFS: Skip processing
+    end
+    
+    MFS-->>MDWS: Return processing result

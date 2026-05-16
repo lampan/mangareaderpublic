@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 700">
+  <!-- Background -->
+  <rect width="900" height="700" fill="#f8f9fa" rx="10" ry="10" />
+  
+  <!-- Title -->
+  <text x="450" y="30" font-family="Arial" font-size="22" text-anchor="middle" font-weight="bold">MangaReader Component Interaction Diagram</text>
+  
+  <!-- Components -->
+  
+  <!-- Controllers Layer -->
+  <rect x="50" y="70" width="800" height="100" fill="#d1e7dd" rx="5" ry="5" stroke="#20c997" stroke-width="1" fill-opacity="0.3" />
+  <text x="100" y="90" font-family="Arial" font-size="16" text-anchor="start" font-weight="bold">Controllers</text>
+  
+  <!-- MangaController -->
+  <rect x="100" y="110" width="150" height="50" fill="#ffffff" rx="3" ry="3" stroke="#20c997" stroke-width="1.5" />
+  <text x="175" y="140" font-family="Arial" font-size="14" text-anchor="middle">MangaController</text>
+  
+  <!-- DirectoryWatcherController -->
+  <rect x="280" y="110" width="150" height="50" fill="#ffffff" rx="3" ry="3" stroke="#20c997" stroke-width="1.5" />
+  <text x="355" y="140" font-family="Arial" font-size="14" text-anchor="middle">DirectoryWatcherController</text>
+  
+  <!-- DatabaseDebugController -->
+  <rect x="460" y="110" width="150" height="50" fill="#ffffff" rx="3" ry="3" stroke="#20c997" stroke-width="1.5" />
+  <text x="535" y="140" font-family="Arial" font-size="14" text-anchor="middle">DatabaseDebugController</text>
+  
+  <!-- TypeScriptClientController -->
+  <rect x="640" y="110" width="170" height="50" fill="#ffffff" rx="3" ry="3" stroke="#20c997" stroke-width="1.5" />
+  <text x="725" y="140" font-family="Arial" font-size="14" text-anchor="middle">TypeScriptClientController</text>
+  
+  <!-- Services Layer -->
+  <rect x="50" y="190" width="800" height="180" fill="#cfe2ff" rx="5" ry="5" stroke="#0d6efd" stroke-width="1" fill-opacity="0.3" />
+  <text x="100" y="210" font-family="Arial" font-size="16" text-anchor="start" font-weight="bold">Services</text>
+  
+  <!-- MangaDirectoryWatcherService -->
+  <rect x="100" y="230" width="210" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0d6efd" stroke-width="1.5" />
+  <text x="205" y="260" font-family="Arial" font-size="14" text-anchor="middle">MangaDirectoryWatcherService</text>
+  
+  <!-- FileProcessingService -->
+  <rect x="100" y="300" width="210" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0d6efd" stroke-width="1.5" />
+  <text x="205" y="330" font-family="Arial" font-size="14" text-anchor="middle">FileProcessingService</text>
+  
+  <!-- MangaFileScanner -->
+  <rect x="340" y="230" width="210" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0d6efd" stroke-width="1.5" />
+  <text x="445" y="260" font-family="Arial" font-size="14" text-anchor="middle">MangaFileScanner</text>
+  
+  <!-- MangaMetadataReader -->
+  <rect x="340" y="300" width="210" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0d6efd" stroke-width="1.5" />
+  <text x="445" y="330" font-family="Arial" font-size="14" text-anchor="middle">MangaMetadataReader</text>
+  
+  <!-- CacheService -->
+  <rect x="580" y="230" width="210" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0d6efd" stroke-width="1.5" />
+  <text x="685" y="260" font-family="Arial" font-size="14" text-anchor="middle">CacheService</text>
+  
+  <!-- FileProcessingHelper -->
+  <rect x="580" y="300" width="210" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0d6efd" stroke-width="1.5" />
+  <text x="685" y="330" font-family="Arial" font-size="14" text-anchor="middle">FileProcessingHelper</text>
+  
+  <!-- Repositories Layer -->
+  <rect x="50" y="390" width="800" height="100" fill="#fff3cd" rx="5" ry="5" stroke="#ffc107" stroke-width="1" fill-opacity="0.3" />
+  <text x="100" y="410" font-family="Arial" font-size="16" text-anchor="start" font-weight="bold">Repositories</text>
+  
+  <!-- MangaRepository -->
+  <rect x="100" y="430" width="190" height="50" fill="#ffffff" rx="3" ry="3" stroke="#ffc107" stroke-width="1.5" />
+  <text x="195" y="460" font-family="Arial" font-size="14" text-anchor="middle">MangaRepository</text>
+  
+  <!-- DatabaseQuery -->
+  <rect x="320" y="430" width="190" height="50" fill="#ffffff" rx="3" ry="3" stroke="#ffc107" stroke-width="1.5" />
+  <text x="415" y="460" font-family="Arial" font-size="14" text-anchor="middle">DatabaseQuery</text>
+  
+  <!-- MangaRelationshipHandler -->
+  <rect x="540" y="430" width="250" height="50" fill="#ffffff" rx="3" ry="3" stroke="#ffc107" stroke-width="1.5" />
+  <text x="665" y="460" font-family="Arial" font-size="14" text-anchor="middle">MangaRelationshipHandler</text>
+  
+  <!-- Data Layer -->
+  <rect x="50" y="510" width="800" height="160" fill="#f8d7da" rx="5" ry="5" stroke="#dc3545" stroke-width="1" fill-opacity="0.3" />
+  <text x="100" y="530" font-family="Arial" font-size="16" text-anchor="start" font-weight="bold">Data</text>
+  
+  <!-- Entity Models -->
+  <rect x="100" y="550" width="190" height="50" fill="#ffffff" rx="3" ry="3" stroke="#dc3545" stroke-width="1.5" />
+  <text x="195" y="580" font-family="Arial" font-size="14" text-anchor="middle">Entity Models</text>
+  
+  <!-- AppDbContext -->
+  <rect x="320" y="550" width="190" height="50" fill="#ffffff" rx="3" ry="3" stroke="#dc3545" stroke-width="1.5" />
+  <text x="415" y="580" font-family="Arial" font-size="14" text-anchor="middle">AppDbContext</text>
+  
+  <!-- DTOs -->
+  <rect x="540" y="550" width="190" height="50" fill="#ffffff" rx="3" ry="3" stroke="#dc3545" stroke-width="1.5" />
+  <text x="635" y="580" font-family="Arial" font-size="14" text-anchor="middle">DTOs / Mappers</text>
+  
+  <!-- Database -->
+  <rect x="280" y="620" width="400" height="30" fill="#ffcce3" rx="3" ry="3" stroke="#e83e8c" stroke-width="1.5" />
+  <text x="480" y="640" font-family="Arial" font-size="14" text-anchor="middle">PostgreSQL Database</text>
+  
+  <!-- Connection Lines -->
+  <!-- Controllers to Services -->
+  <line x1="175" y1="160" x2="175" y2="230" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowhead)" />
+  <line x1="355" y1="160" x2="205" y2="230" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowhead)" />
+  <line x1="535" y1="160" x2="635" y2="230" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrowhead)" />
+  
+  <!-- Services to Services -->
+  <line x1="205" y1="280" x2="205" y2="300" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="290" y1="255" x2="340" y2="255" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="445" y1="280" x2="445" y2="300" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="290" y1="325" x2="340" y2="325" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="550" y1="255" x2="580" y2="255" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="550" y1="325" x2="580" y2="325" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Services to Repositories -->
+  <line x1="205" y1="350" x2="195" y2="430" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="445" y1="350" x2="415" y2="430" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="685" y1="280" x2="665" y2="430" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Repositories to Repositories -->
+  <line x1="290" y1="455" x2="320" y2="455" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="510" y1="455" x2="540" y2="455" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Repositories to Data -->
+  <line x1="195" y1="480" x2="195" y2="550" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="415" y1="480" x2="415" y2="550" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="665" y1="480" x2="635" y2="550" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- AppDbContext to Database -->
+  <line x1="415" y1="600" x2="415" y2="620" stroke="#6c757d" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Arrow Definition -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#6c757d" />
+    </marker>
+  </defs>
+  
+  <!-- Legend -->
+  <rect x="760" y="580" width="15" height="15" fill="#ffffff" stroke="#0d6efd" stroke-width="1.5" />
+  <text x="785" y="593" font-family="Arial" font-size="12" text-anchor="start">Dependency</text>
+  
+  <line x1="760" y1="610" x2="775" y2="610" stroke="#6c757d" stroke-width="1.5" stroke-dasharray="5,3" />
+  <text x="785" y="613" font-family="Arial" font-size="12" text-anchor="start">Indirect Dependency</text>
+</svg>

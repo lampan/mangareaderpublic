@@ -1,0 +1,244 @@
+@page "/progress"
+@attribute [Authorize]
+@using MangaReaderV3Web.Generated
+@using Microsoft.AspNetCore.Authorization
+@inject IReadingProgressClient ReadingProgressClient
+@inject IConfiguration Configuration
+@inject NavigationManager NavigationManager
+@inject ISnackbar Snackbar
+
+<PageTitle>Reading Progress</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <MudText Typo="Typo.h4" GutterBottom="true">Reading Progress</MudText>
+
+    @if (_loading)
+    {
+        <div class="d-flex justify-center my-8">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+        </div>
+    }
+    else if (_errorMessage != null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+    }
+    else if (!_progressItems.Any())
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            No reading history yet. Start reading some manga to track your progress!
+        </MudAlert>
+    }
+    else
+    {
+        <MudGrid>
+            @foreach (var item in _progressItems)
+            {
+                <MudItem xs="12" sm="6" md="4" lg="3">
+                    <MudCard Class="progress-card" Elevation="2" data-testid="progress-card">
+                        <div class="progress-card-image-container" style="position: relative; cursor: pointer;"
+                             @onclick="() => NavigateToManga(item.MangaId, item.CurrentPage)">
+                            <MudImage Src="@GetThumbnailUrl(item.MangaId)"
+                                      Alt="@item.MangaTitle"
+                                      ObjectFit="ObjectFit.Cover"
+                                      Height="200"
+                                      Style="width: 100%;" />
+                            @if (item.IsCompleted)
+                            {
+                                <div class="progress-badge completed" data-testid="completed-badge">
+                                    <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Small" />
+                                </div>
+                            }
+                        </div>
+                        <MudCardContent>
+                            <MudText Typo="Typo.subtitle1" Class="text-truncate" Style="font-weight: 600;">
+                                @item.MangaTitle
+                            </MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
+                                Page @item.CurrentPage / @item.TotalPages
+                            </MudText>
+                            <MudProgressLinear Color="@(item.IsCompleted ? Color.Success : Color.Primary)"
+                                               Value="@item.ProgressPercent"
+                                               Class="my-2"
+                                               Rounded="true" />
+                            <div class="d-flex justify-space-between align-center">
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    @FormatLastRead(item.LastReadAt)
+                                </MudText>
+                                @if (item.TotalReadingTimeSeconds > 0)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
+                                        @FormatReadingTime(item.TotalReadingTimeSeconds)
+                                    </MudChip>
+                                }
+                            </div>
+                        </MudCardContent>
+                        <MudCardActions>
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" FullWidth="true"
+                                       OnClick="() => NavigateToManga(item.MangaId, item.CurrentPage)"
+                                       data-testid="continue-reading-btn">
+                                @(item.IsCompleted ? "Re-read" : "Continue Reading")
+                            </MudButton>
+                        </MudCardActions>
+                    </MudCard>
+                </MudItem>
+            }
+        </MudGrid>
+
+        @if (_hasMore)
+        {
+            <div class="d-flex justify-center my-4">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                           OnClick="LoadMore" Disabled="@_loadingMore"
+                           data-testid="load-more-btn">
+                    @if (_loadingMore)
+                    {
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                    }
+                    Load More
+                </MudButton>
+            </div>
+        }
+    }
+</MudContainer>
+
+<style>
+    .progress-card {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .progress-card-image-container {
+        position: relative;
+        overflow: hidden;
+    }
+
+    .progress-card-image-container:hover {
+        opacity: 0.9;
+    }
+
+    .progress-badge {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        padding: 4px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .progress-badge.completed {
+        background-color: var(--mud-palette-success);
+        color: white;
+    }
+</style>
+
+@code {
+    private List<UserReadingProgressDTO> _progressItems = [];
+    private bool _loading = true;
+    private bool _loadingMore = false;
+    private string? _errorMessage;
+    private int _page = 1;
+    private const int PageSize = 20;
+    private bool _hasMore = true;
+    private string _baseUrl = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _baseUrl = Configuration["ApiBaseUrl"] ?? "";
+        if (!_baseUrl.EndsWith("/"))
+            _baseUrl += "/";
+
+        await LoadProgress();
+    }
+
+    private async Task LoadProgress()
+    {
+        try
+        {
+            _loading = true;
+            _errorMessage = null;
+
+            var items = await ReadingProgressClient.GetAllProgressAsync(_page, PageSize);
+            _progressItems = items.ToList();
+            _hasMore = items.Count >= PageSize;
+        }
+        catch (ApiException ex) when (ex.StatusCode == 401)
+        {
+            _errorMessage = "Please log in to view your reading progress.";
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Failed to load reading progress: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadMore()
+    {
+        try
+        {
+            _loadingMore = true;
+            _page++;
+
+            var items = await ReadingProgressClient.GetAllProgressAsync(_page, PageSize);
+            _progressItems.AddRange(items);
+            _hasMore = items.Count >= PageSize;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to load more: {ex.Message}", Severity.Error);
+            _page--; // Revert page increment on error
+        }
+        finally
+        {
+            _loadingMore = false;
+        }
+    }
+
+    private string GetThumbnailUrl(int mangaId)
+    {
+        return $"{_baseUrl}api/Manga/thumbnail/{mangaId}";
+    }
+
+    private void NavigateToManga(int mangaId, int currentPage)
+    {
+        var page = currentPage > 0 ? currentPage : 1;
+        NavigationManager.NavigateTo($"/read/{mangaId}/{page}");
+    }
+
+    private string FormatLastRead(DateTimeOffset? lastRead)
+    {
+        if (!lastRead.HasValue)
+            return "Never";
+
+        var diff = DateTimeOffset.Now - lastRead.Value;
+
+        if (diff.TotalMinutes < 1)
+            return "Just now";
+        if (diff.TotalHours < 1)
+            return $"{(int)diff.TotalMinutes}m ago";
+        if (diff.TotalDays < 1)
+            return $"{(int)diff.TotalHours}h ago";
+        if (diff.TotalDays < 7)
+            return $"{(int)diff.TotalDays}d ago";
+
+        return lastRead.Value.ToString("MMM dd");
+    }
+
+    private string FormatReadingTime(int totalSeconds)
+    {
+        if (totalSeconds < 60)
+            return $"{totalSeconds}s";
+        if (totalSeconds < 3600)
+            return $"{totalSeconds / 60}m";
+
+        var hours = totalSeconds / 3600;
+        var minutes = (totalSeconds % 3600) / 60;
+        return minutes > 0 ? $"{hours}h {minutes}m" : $"{hours}h";
+    }
+}

@@ -1,0 +1,271 @@
+@using System.Net.Http.Json
+@inject IHttpClientFactory HttpClientFactory
+@inject IJSRuntime JSRuntime
+
+<div class="search-suggestions-wrapper" @onfocusout="OnFocusOut" @ref="_wrapperRef">
+    <MudTextField T="string"
+        @ref="_textField"
+        Value="@Value"
+        ValueChanged="@OnValueChanged"
+        Placeholder="@Placeholder"
+        Adornment="Adornment.Start"
+        AdornmentIcon="@Icons.Material.Filled.Search"
+        IconSize="Size.Medium"
+        Variant="Variant.Outlined"
+        Immediate="true"
+        DebounceInterval="300"
+        FullWidth="true"
+        Class="@Class"
+        @onfocus="OnFocus"
+        @onkeydown="OnKeyDown"
+        data-testid="search-suggestions-input" />
+
+    @if (_showSuggestions && _suggestions.Count > 0)
+    {
+        <MudPaper Class="search-suggestions-dropdown" Elevation="8" data-testid="suggestions-dropdown">
+            @foreach (var group in _suggestions.GroupBy(s => s.Type))
+            {
+                <div class="suggestion-group">
+                    <MudText Typo="Typo.caption" Class="suggestion-group-header">
+                        @GetTypeDisplayName(group.Key)
+                    </MudText>
+                    @foreach (var (suggestion, index) in group.Select((s, i) => (s, GetGlobalIndex(s))))
+                    {
+                        <div class="suggestion-item @(_selectedIndex == index ? "selected" : "")"
+                            @onclick="() => SelectSuggestion(suggestion)"
+                            @onmouseenter="() => _selectedIndex = index"
+                            data-testid="suggestion-item-@suggestion.Type">
+                            <span class="suggestion-value">@suggestion.Value</span>
+                            @if (suggestion.Count.HasValue)
+                            {
+                                <span class="suggestion-count">(@suggestion.Count)</span>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </MudPaper>
+    }
+</div>
+
+@code {
+    [Parameter] public string Value { get; set; } = string.Empty;
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public EventCallback<string> OnSearchTriggered { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "Search manga...";
+    [Parameter] public string Class { get; set; } = "manga-search-input";
+
+    private MudTextField<string>? _textField;
+    private ElementReference _wrapperRef;
+    private List<SearchSuggestionItem> _suggestions = new();
+    private bool _showSuggestions;
+    private int _selectedIndex = -1;
+    private CancellationTokenSource? _searchCts;
+    private string _lastSearchedQuery = string.Empty;
+    private bool _isSelecting;
+
+    private record SearchSuggestionItem(string Type, string Value, string? Prefix, string SearchTerm, int? Count);
+
+    private async Task OnValueChanged(string value)
+    {
+        Value = value;
+        await ValueChanged.InvokeAsync(value);
+
+        // Extract the last term for suggestions
+        var lastTerm = GetLastSearchTerm(value);
+        if (!string.IsNullOrWhiteSpace(lastTerm) && lastTerm.Length >= 2 && lastTerm != _lastSearchedQuery)
+        {
+            _lastSearchedQuery = lastTerm;
+            await FetchSuggestions(lastTerm);
+        }
+        else if (string.IsNullOrWhiteSpace(lastTerm) || lastTerm.Length < 2)
+        {
+            _suggestions.Clear();
+            _showSuggestions = false;
+            _selectedIndex = -1;
+        }
+    }
+
+    private static string GetLastSearchTerm(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return string.Empty;
+
+        // Split by spaces but keep the last non-empty part
+        var parts = input.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+            return string.Empty;
+
+        var lastPart = parts[^1];
+
+        // If it already has a prefix like "artist:" or "female:", extract the part after the colon
+        var colonIndex = lastPart.LastIndexOf(':');
+        if (colonIndex > 0 && colonIndex < lastPart.Length - 1)
+        {
+            return lastPart[(colonIndex + 1)..];
+        }
+
+        return lastPart;
+    }
+
+    private async Task FetchSuggestions(string query)
+    {
+        _searchCts?.Cancel();
+        _searchCts = new CancellationTokenSource();
+
+        try
+        {
+            var httpClient = HttpClientFactory.CreateClient("MangaApi");
+            var encodedQuery = Uri.EscapeDataString(query);
+            var response = await httpClient.GetFromJsonAsync<List<SearchSuggestionItem>>(
+                $"api/Manga/search/suggestions?query={encodedQuery}&limitPerType=5",
+                _searchCts.Token);
+
+            if (response != null && response.Count > 0)
+            {
+                _suggestions = response;
+                _showSuggestions = true;
+                _selectedIndex = -1;
+                StateHasChanged();
+            }
+            else
+            {
+                _suggestions.Clear();
+                _showSuggestions = false;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore cancelled requests
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fetching suggestions: {ex.Message}");
+            _suggestions.Clear();
+            _showSuggestions = false;
+        }
+    }
+
+    private void OnFocus()
+    {
+        if (_suggestions.Count > 0)
+        {
+            _showSuggestions = true;
+        }
+    }
+
+    private async Task OnFocusOut()
+    {
+        // Delay to allow click events on suggestions to fire
+        await Task.Delay(200);
+        if (!_isSelecting)
+        {
+            _showSuggestions = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (!_showSuggestions || _suggestions.Count == 0)
+        {
+            if (e.Key == "Enter")
+            {
+                await OnSearchTriggered.InvokeAsync(Value);
+            }
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case "ArrowDown":
+                _selectedIndex = Math.Min(_selectedIndex + 1, _suggestions.Count - 1);
+                break;
+
+            case "ArrowUp":
+                _selectedIndex = Math.Max(_selectedIndex - 1, -1);
+                break;
+
+            case "Enter":
+                if (_selectedIndex >= 0 && _selectedIndex < _suggestions.Count)
+                {
+                    var suggestion = _suggestions[_selectedIndex];
+                    await SelectSuggestion(suggestion);
+                }
+                else
+                {
+                    await OnSearchTriggered.InvokeAsync(Value);
+                    _showSuggestions = false;
+                }
+                break;
+
+            case "Escape":
+                _showSuggestions = false;
+                _selectedIndex = -1;
+                break;
+
+            case "Tab":
+                _showSuggestions = false;
+                _selectedIndex = -1;
+                break;
+        }
+    }
+
+    private async Task SelectSuggestion(SearchSuggestionItem suggestion)
+    {
+        _isSelecting = true;
+
+        // Build the new search string by replacing the last term with the suggestion's search term
+        var newValue = ReplaceLastTermWithSuggestion(Value, suggestion.SearchTerm);
+
+        Value = newValue + " "; // Add space for next term
+
+        _showSuggestions = false;
+        _selectedIndex = -1;
+        _lastSearchedQuery = string.Empty;
+
+        // ValueChanged triggers OnSearchStringChanged which calls OnSearch
+        // Keep the trailing space so user can immediately type next search term
+        await ValueChanged.InvokeAsync(Value);
+
+        _isSelecting = false;
+    }
+
+    private static string ReplaceLastTermWithSuggestion(string input, string suggestion)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+            return suggestion;
+
+        var trimmed = input.TrimEnd();
+        var lastSpaceIndex = trimmed.LastIndexOf(' ');
+
+        if (lastSpaceIndex < 0)
+        {
+            // No space, replace entire input
+            return suggestion;
+        }
+
+        // Replace everything after the last space
+        return trimmed[..(lastSpaceIndex + 1)] + suggestion;
+    }
+
+    private int GetGlobalIndex(SearchSuggestionItem item)
+    {
+        return _suggestions.IndexOf(item);
+    }
+
+    private static string GetTypeDisplayName(string type)
+    {
+        return type switch
+        {
+            "tag" => "Tags",
+            "artist" => "Artists",
+            "author" => "Authors",
+            "series" => "Series",
+            "group" => "Groups",
+            "character" => "Characters",
+            "parody" => "Parodies",
+            _ => type
+        };
+    }
+}

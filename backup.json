@@ -1,0 +1,60 @@
+{
+    "archives": [
+        {
+            "arcid": "0000000000000000000000000000000000000001",
+            "filename": "Sample Series Vol 01",
+            "tags": "series:sample series,artist:demo artist,category:manga,language:english",
+            "thumbhash": "0000000000000000000000000000000000000001",
+            "title": "Sample Series Vol 01"
+        },
+        {
+            "arcid": "0000000000000000000000000000000000000002",
+            "filename": "Sample Series Vol 02",
+            "tags": "series:sample series,artist:demo artist,category:manga,language:english",
+            "thumbhash": "0000000000000000000000000000000000000002",
+            "title": "Sample Series Vol 02"
+        },
+        {
+            "arcid": "0000000000000000000000000000000000000003",
+            "filename": "Example Comic Issue 1",
+            "tags": "series:example comic,artist:placeholder author,category:comic,language:english",
+            "thumbhash": "0000000000000000000000000000000000000003",
+            "title": "Example Comic Issue 1"
+        },
+        {
+            "arcid": "0000000000000000000000000000000000000004",
+            "filename": "Example Comic Issue 2",
+            "tags": "series:example comic,artist:placeholder author,category:comic,language:english",
+            "thumbhash": "0000000000000000000000000000000000000004",
+            "title": "Example Comic Issue 2"
+        },
+        {
+            "arcid": "0000000000000000000000000000000000000005",
+            "filename": "Demo Volume Chapter 1",
+            "tags": "series:demo volume,artist:test creator,category:manga,language:english",
+            "thumbhash": "0000000000000000000000000000000000000005",
+            "title": "Demo Volume Chapter 1"
+        },
+        {
+            "arcid": "0000000000000000000000000000000000000006",
+            "filename": "Demo Volume Chapter 2",
+            "tags": "series:demo volume,artist:test creator,category:manga,language:english",
+            "thumbhash": "0000000000000000000000000000000000000006",
+            "title": "Demo Volume Chapter 2"
+        },
+        {
+            "arcid": "0000000000000000000000000000000000000007",
+            "filename": "Placeholder Title One",
+            "tags": "series:placeholder series,artist:lorem ipsum,category:manga,language:english",
+            "thumbhash": "0000000000000000000000000000000000000007",
+            "title": "Placeholder Title One"
+        },
+        {
+            "arcid": "0000000000000000000000000000000000000008",
+            "filename": "Placeholder Title Two",
+            "tags": "series:placeholder series,artist:lorem ipsum,category:manga,language:english",
+            "thumbhash": "0000000000000000000000000000000000000008",
+            "title": "Placeholder Title Two"
+        }
+    ]
+}

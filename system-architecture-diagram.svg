@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <!-- Background -->
+  <rect width="800" height="600" fill="#f8f9fa" rx="10" ry="10" />
+  
+  <!-- Layer Boxes -->
+  <rect x="50" y="50" width="700" height="80" fill="#d1e7dd" rx="5" ry="5" stroke="#20c997" stroke-width="2" />
+  <rect x="50" y="150" width="700" height="80" fill="#cff4fc" rx="5" ry="5" stroke="#0dcaf0" stroke-width="2" />
+  <rect x="50" y="250" width="700" height="80" fill="#e2e3e5" rx="5" ry="5" stroke="#6c757d" stroke-width="2" />
+  <rect x="50" y="350" width="700" height="80" fill="#fff3cd" rx="5" ry="5" stroke="#ffc107" stroke-width="2" />
+  <rect x="50" y="450" width="700" height="80" fill="#f8d7da" rx="5" ry="5" stroke="#dc3545" stroke-width="2" />
+
+  <!-- Layer Labels -->
+  <text x="400" y="90" font-family="Arial" font-size="18" text-anchor="middle" font-weight="bold">API Layer (Controllers)</text>
+  <text x="400" y="190" font-family="Arial" font-size="18" text-anchor="middle" font-weight="bold">Service Layer</text>
+  <text x="400" y="290" font-family="Arial" font-size="18" text-anchor="middle" font-weight="bold">Repository Layer</text>
+  <text x="400" y="390" font-family="Arial" font-size="18" text-anchor="middle" font-weight="bold">Data Layer (Entity Models, DbContext)</text>
+  <text x="400" y="490" font-family="Arial" font-size="18" text-anchor="middle" font-weight="bold">PostgreSQL Database</text>
+
+  <!-- Component Boxes in API Layer -->
+  <rect x="100" y="65" width="120" height="50" fill="#ffffff" rx="3" ry="3" stroke="#20c997" stroke-width="1" />
+  <rect x="250" y="65" width="120" height="50" fill="#ffffff" rx="3" ry="3" stroke="#20c997" stroke-width="1" />
+  <rect x="400" y="65" width="120" height="50" fill="#ffffff" rx="3" ry="3" stroke="#20c997" stroke-width="1" />
+  <rect x="550" y="65" width="150" height="50" fill="#ffffff" rx="3" ry="3" stroke="#20c997" stroke-width="1" />
+  
+  <!-- Component Labels in API Layer -->
+  <text x="160" y="95" font-family="Arial" font-size="12" text-anchor="middle">MangaController</text>
+  <text x="310" y="95" font-family="Arial" font-size="12" text-anchor="middle">DirectoryWatcherController</text>
+  <text x="460" y="95" font-family="Arial" font-size="12" text-anchor="middle">TypeScriptClientController</text>
+  <text x="625" y="95" font-family="Arial" font-size="12" text-anchor="middle">DatabaseDebugController</text>
+
+  <!-- Component Boxes in Service Layer -->
+  <rect x="70" y="165" width="130" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0dcaf0" stroke-width="1" />
+  <rect x="210" y="165" width="130" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0dcaf0" stroke-width="1" />
+  <rect x="350" y="165" width="130" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0dcaf0" stroke-width="1" />
+  <rect x="490" y="165" width="130" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0dcaf0" stroke-width="1" />
+  <rect x="630" y="165" width="110" height="50" fill="#ffffff" rx="3" ry="3" stroke="#0dcaf0" stroke-width="1" />
+  
+  <!-- Component Labels in Service Layer -->
+  <text x="135" y="195" font-family="Arial" font-size="11" text-anchor="middle">DirectoryWatcherService</text>
+  <text x="275" y="195" font-family="Arial" font-size="11" text-anchor="middle">FileProcessingService</text>
+  <text x="415" y="195" font-family="Arial" font-size="11" text-anchor="middle">MangaFileScanner</text>
+  <text x="555" y="195" font-family="Arial" font-size="11" text-anchor="middle">CacheService</text>
+  <text x="685" y="195" font-family="Arial" font-size="11" text-anchor="middle">Hangfire Jobs</text>
+
+  <!-- Component Boxes in Repository Layer -->
+  <rect x="80" y="265" width="150" height="50" fill="#ffffff" rx="3" ry="3" stroke="#6c757d" stroke-width="1" />
+  <rect x="250" y="265" width="150" height="50" fill="#ffffff" rx="3" ry="3" stroke="#6c757d" stroke-width="1" />
+  <rect x="420" y="265" width="150" height="50" fill="#ffffff" rx="3" ry="3" stroke="#6c757d" stroke-width="1" />
+  <rect x="590" y="265" width="120" height="50" fill="#ffffff" rx="3" ry="3" stroke="#6c757d" stroke-width="1" />
+  
+  <!-- Component Labels in Repository Layer -->
+  <text x="155" y="295" font-family="Arial" font-size="12" text-anchor="middle">MangaRepository</text>
+  <text x="325" y="295" font-family="Arial" font-size="12" text-anchor="middle">DatabaseQuery</text>
+  <text x="495" y="295" font-family="Arial" font-size="12" text-anchor="middle">MangaRelationshipHandler</text>
+  <text x="650" y="295" font-family="Arial" font-size="12" text-anchor="middle">Mappers</text>
+
+  <!-- Component Boxes in Data Layer -->
+  <rect x="80" y="365" width="150" height="50" fill="#ffffff" rx="3" ry="3" stroke="#ffc107" stroke-width="1" />
+  <rect x="250" y="365" width="150" height="50" fill="#ffffff" rx="3" ry="3" stroke="#ffc107" stroke-width="1" />
+  <rect x="420" y="365" width="150" height="50" fill="#ffffff" rx="3" ry="3" stroke="#ffc107" stroke-width="1" />
+  <rect x="590" y="365" width="120" height="50" fill="#ffffff" rx="3" ry="3" stroke="#ffc107" stroke-width="1" />
+  
+  <!-- Component Labels in Data Layer -->
+  <text x="155" y="395" font-family="Arial" font-size="12" text-anchor="middle">Entity Models</text>
+  <text x="325" y="395" font-family="Arial" font-size="12" text-anchor="middle">AppDbContext</text>
+  <text x="495" y="395" font-family="Arial" font-size="12" text-anchor="middle">DTOs</text>
+  <text x="650" y="395" font-family="Arial" font-size="12" text-anchor="middle">Database Initializer</text>
+
+  <!-- Component Boxes in Database Layer -->
+  <rect x="140" y="465" width="175" height="50" fill="#ffffff" rx="3" ry="3" stroke="#dc3545" stroke-width="1" />
+  <rect x="345" y="465" width="175" height="50" fill="#ffffff" rx="3" ry="3" stroke="#dc3545" stroke-width="1" />
+  <rect x="550" y="465" width="175" height="50" fill="#ffffff" rx="3" ry="3" stroke="#dc3545" stroke-width="1" />
+  
+  <!-- Component Labels in Database Layer -->
+  <text x="227.5" y="495" font-family="Arial" font-size="12" text-anchor="middle">Manga Data</text>
+  <text x="432.5" y="495" font-family="Arial" font-size="12" text-anchor="middle">User Data</text>
+  <text x="637.5" y="495" font-family="Arial" font-size="12" text-anchor="middle">Metadata</text>
+
+  <!-- Connecting Arrows -->
+  <!-- API to Service Layer -->
+  <line x1="160" y1="115" x2="160" y2="165" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="310" y1="115" x2="310" y2="165" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="460" y1="115" x2="460" y2="165" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Service to Repository Layer -->
+  <line x1="160" y1="215" x2="160" y2="265" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="310" y1="215" x2="310" y2="265" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="625" y1="215" x2="490" y2="265" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Repository to Data Layer -->
+  <line x1="160" y1="315" x2="160" y2="365" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="325" y1="315" x2="325" y2="365" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="495" y1="315" x2="495" y2="365" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Data to Database Layer -->
+  <line x1="230" y1="415" x2="230" y2="465" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="325" y1="415" x2="425" y2="465" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="495" y1="415" x2="630" y2="465" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+
+  <!-- Arrow Definition -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#333" />
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="400" y="30" font-family="Arial" font-size="20" text-anchor="middle" font-weight="bold">MangaReaderV3 API Architecture</text>
+</svg>

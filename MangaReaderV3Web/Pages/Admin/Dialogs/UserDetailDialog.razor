@@ -1,0 +1,364 @@
+@using Microsoft.AspNetCore.Authorization
+@using MudBlazor
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@Icons.Material.Filled.Person" />
+            <MudText Typo="Typo.h6">User Details</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+        }
+        else if (_user == null)
+        {
+            <MudAlert Severity="Severity.Error">User not found</MudAlert>
+        }
+        else
+        {
+            <!-- User Header -->
+            <MudPaper Class="pa-4 mb-4" Elevation="0" Style="background-color: var(--mud-palette-background-grey);">
+                <MudGrid>
+                    <MudItem xs="12" sm="6">
+                        <MudText Typo="Typo.h5">@_user.Username</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@_user.Email</MudText>
+                        <MudText Typo="Typo.caption">ID: @_user.Id</MudText>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" Class="d-flex flex-column align-end">
+                        <div class="d-flex gap-2 mb-2">
+                            @foreach (var role in _user.Roles)
+                            {
+                                <MudChip T="string" Size="Size.Small" Color="@GetRoleColor(role)">@role</MudChip>
+                            }
+                        </div>
+                        @if (_user.IsLockedOut)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Error" Icon="@Icons.Material.Filled.Lock">Locked</MudChip>
+                        }
+                        @if (_user.IsDeleted)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Dark">Deleted: @_user.DeletedAt?.ToString("g")</MudChip>
+                        }
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+
+            <!-- Statistics Cards -->
+            <MudGrid Class="mb-4">
+                <MudItem xs="6" sm="3">
+                    <MudPaper Class="pa-3 text-center" Elevation="2">
+                        <MudIcon Icon="@Icons.Material.Filled.Favorite" Color="Color.Error" Size="Size.Large" />
+                        <MudText Typo="Typo.h4">@_user.FavoritesCount</MudText>
+                        <MudText Typo="Typo.caption">Favorites</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudPaper Class="pa-3 text-center" Elevation="2">
+                        <MudIcon Icon="@Icons.Material.Filled.MenuBook" Color="Color.Primary" Size="Size.Large" />
+                        <MudText Typo="Typo.h4">@_user.ReadingProgressCount</MudText>
+                        <MudText Typo="Typo.caption">In Progress</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudPaper Class="pa-3 text-center" Elevation="2">
+                        <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Large" />
+                        <MudText Typo="Typo.h4">@_user.CompletedMangaCount</MudText>
+                        <MudText Typo="Typo.caption">Completed</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudPaper Class="pa-3 text-center" Elevation="2">
+                        <MudIcon Icon="@Icons.Material.Filled.Star" Color="Color.Warning" Size="Size.Large" />
+                        <MudText Typo="Typo.h4">@_user.RatingsCount</MudText>
+                        <MudText Typo="Typo.caption">Ratings</MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
+            <!-- Reading Time -->
+            <MudAlert Severity="Severity.Info" Class="mb-4">
+                <MudIcon Icon="@Icons.Material.Filled.Timer" Class="mr-2" />
+                Total Reading Time: @FormatReadingTime(_user.TotalReadingTimeSeconds)
+            </MudAlert>
+
+            <!-- Tabs for Activity -->
+            <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4">
+                <MudTabPanel Text="Recent Favorites" Icon="@Icons.Material.Filled.Favorite">
+                    @if (_user.RecentFavorites.Count == 0)
+                    {
+                        <MudAlert Severity="Severity.Info" Dense="true">No favorites yet</MudAlert>
+                    }
+                    else
+                    {
+                        <MudList T="FavoriteSummaryDTO" Dense="true">
+                            @foreach (var fav in _user.RecentFavorites)
+                            {
+                                <MudListItem>
+                                    <div class="d-flex justify-space-between align-center">
+                                        <div>
+                                            <MudLink Href="@($"/manga/{fav.MangaId}")">@fav.MangaTitle</MudLink>
+                                            @if (!string.IsNullOrEmpty(fav.CategoryName))
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2">@fav.CategoryName</MudChip>
+                                            }
+                                        </div>
+                                        <MudText Typo="Typo.caption">@fav.DateAdded.ToString("g")</MudText>
+                                    </div>
+                                </MudListItem>
+                            }
+                        </MudList>
+                    }
+                </MudTabPanel>
+                <MudTabPanel Text="Reading Progress" Icon="@Icons.Material.Filled.MenuBook">
+                    @if (_user.RecentReadingProgress.Count == 0)
+                    {
+                        <MudAlert Severity="Severity.Info" Dense="true">No reading progress yet</MudAlert>
+                    }
+                    else
+                    {
+                        <MudList T="ReadingProgressSummaryDTO" Dense="true">
+                            @foreach (var progress in _user.RecentReadingProgress)
+                            {
+                                <MudListItem>
+                                    <div class="d-flex flex-column">
+                                        <div class="d-flex justify-space-between align-center">
+                                            <MudLink Href="@($"/manga/{progress.MangaId}")">@progress.MangaTitle</MudLink>
+                                            @if (progress.IsCompleted)
+                                            {
+                                                <MudChip T="string" Size="Size.Small" Color="Color.Success">Completed</MudChip>
+                                            }
+                                        </div>
+                                        <div class="d-flex align-center gap-2 mt-1">
+                                            <MudProgressLinear Value="@GetProgressPercent(progress)" Color="Color.Primary" Style="flex: 1;" />
+                                            <MudText Typo="Typo.caption">@progress.CurrentPage / @progress.TotalPages</MudText>
+                                        </div>
+                                        @if (progress.LastReadAt.HasValue)
+                                        {
+                                            <MudText Typo="Typo.caption" Color="Color.Secondary">Last read: @progress.LastReadAt.Value.ToString("g")</MudText>
+                                        }
+                                    </div>
+                                </MudListItem>
+                            }
+                        </MudList>
+                    }
+                </MudTabPanel>
+                <MudTabPanel Text="Ratings" Icon="@Icons.Material.Filled.Star">
+                    @if (_user.RecentRatings.Count == 0)
+                    {
+                        <MudAlert Severity="Severity.Info" Dense="true">No ratings yet</MudAlert>
+                    }
+                    else
+                    {
+                        <MudList T="UserRatingSummaryDTO" Dense="true">
+                            @foreach (var rating in _user.RecentRatings)
+                            {
+                                <MudListItem>
+                                    <div class="d-flex justify-space-between align-center">
+                                        <div class="d-flex align-center gap-2">
+                                            <MudLink Href="@($"/manga/{rating.MangaId}")">@rating.MangaTitle</MudLink>
+                                            <MudRating ReadOnly="true" SelectedValue="@rating.RatingValue" Size="Size.Small" />
+                                        </div>
+                                        <MudText Typo="Typo.caption">@rating.CreatedAt.ToString("g")</MudText>
+                                    </div>
+                                </MudListItem>
+                            }
+                        </MudList>
+                    }
+                </MudTabPanel>
+                <MudTabPanel Text="Manage Roles" Icon="@Icons.Material.Filled.AdminPanelSettings">
+                    <MudText Typo="Typo.subtitle2" Class="mb-3">Assign roles to this user:</MudText>
+                    <MudChipSet T="string" @bind-SelectedValues="_selectedRoles" SelectionMode="SelectionMode.MultiSelection" Color="Color.Primary" Variant="Variant.Outlined" Class="mb-4">
+                        @foreach (var role in _availableRoles)
+                        {
+                            <MudChip T="string" Value="@role" Text="@role" Color="@GetRoleColor(role)" />
+                        }
+                    </MudChipSet>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="UpdateRolesAsync"
+                               Disabled="@(!RolesChanged())" data-testid="save-roles-btn">
+                        Save Roles
+                    </MudButton>
+                </MudTabPanel>
+            </MudTabs>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Close</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public string UserId { get; set; } = "";
+
+    private AdminUserDetailDTO? _user;
+    private List<string> _availableRoles = new();
+    private IReadOnlyCollection<string> _selectedRoles = new List<string>();
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAvailableRolesAsync();
+        await LoadUserDetailsAsync();
+    }
+
+    private async Task LoadAvailableRolesAsync()
+    {
+        try
+        {
+            var response = await Http.GetAsync("api/admin/users/roles");
+            if (response.IsSuccessStatusCode)
+            {
+                _availableRoles = await response.Content.ReadFromJsonAsync<List<string>>() ?? new();
+            }
+        }
+        catch { /* Ignore */ }
+    }
+
+    private async Task LoadUserDetailsAsync()
+    {
+        _loading = true;
+        StateHasChanged();
+
+        try
+        {
+            var response = await Http.GetAsync($"api/admin/users/{UserId}");
+            if (response.IsSuccessStatusCode)
+            {
+                _user = await response.Content.ReadFromJsonAsync<AdminUserDetailDTO>();
+                if (_user != null)
+                {
+                    _selectedRoles = _user.Roles.ToList();
+                }
+            }
+            else
+            {
+                Snackbar.Add("Failed to load user details", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading user: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task UpdateRolesAsync()
+    {
+        if (_user == null) return;
+
+        try
+        {
+            var request = new { Roles = _selectedRoles.ToList() };
+            var response = await Http.PutAsJsonAsync($"api/admin/users/{_user.Id}/roles", request);
+
+            if (response.IsSuccessStatusCode)
+            {
+                _user.Roles = _selectedRoles.ToList();
+                Snackbar.Add("Roles updated successfully", Severity.Success);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Failed to update roles: {error}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error updating roles: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private bool RolesChanged()
+    {
+        if (_user == null) return false;
+        var currentRoles = new HashSet<string>(_user.Roles, StringComparer.OrdinalIgnoreCase);
+        var selectedRoles = new HashSet<string>(_selectedRoles, StringComparer.OrdinalIgnoreCase);
+        return !currentRoles.SetEquals(selectedRoles);
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private Color GetRoleColor(string role) => role.ToLower() switch
+    {
+        "admin" => Color.Error,
+        "mod" => Color.Warning,
+        "editor" => Color.Info,
+        "user" => Color.Default,
+        _ => Color.Default
+    };
+
+    private double GetProgressPercent(ReadingProgressSummaryDTO progress)
+    {
+        if (progress.TotalPages <= 0) return 0;
+        return (double)progress.CurrentPage / progress.TotalPages * 100;
+    }
+
+    private string FormatReadingTime(int totalSeconds)
+    {
+        var span = TimeSpan.FromSeconds(totalSeconds);
+        if (span.TotalHours >= 1)
+            return $"{(int)span.TotalHours}h {span.Minutes}m";
+        if (span.TotalMinutes >= 1)
+            return $"{(int)span.TotalMinutes}m {span.Seconds}s";
+        return $"{span.Seconds}s";
+    }
+
+    // DTOs (will be replaced by generated client)
+    private class AdminUserDetailDTO
+    {
+        public string Id { get; set; } = "";
+        public string Username { get; set; } = "";
+        public string Email { get; set; } = "";
+        public List<string> Roles { get; set; } = new();
+        public bool IsLockedOut { get; set; }
+        public DateTimeOffset? LockoutEnd { get; set; }
+        public bool IsDeleted { get; set; }
+        public DateTimeOffset? DeletedAt { get; set; }
+        public int FavoritesCount { get; set; }
+        public int ReadingProgressCount { get; set; }
+        public int CompletedMangaCount { get; set; }
+        public int RatingsCount { get; set; }
+        public int TotalReadingTimeSeconds { get; set; }
+        public List<FavoriteSummaryDTO> RecentFavorites { get; set; } = new();
+        public List<ReadingProgressSummaryDTO> RecentReadingProgress { get; set; } = new();
+        public List<UserRatingSummaryDTO> RecentRatings { get; set; } = new();
+    }
+
+    private class FavoriteSummaryDTO
+    {
+        public int MangaId { get; set; }
+        public string MangaTitle { get; set; } = "";
+        public string? CategoryName { get; set; }
+        public DateTimeOffset DateAdded { get; set; }
+    }
+
+    private class ReadingProgressSummaryDTO
+    {
+        public int MangaId { get; set; }
+        public string MangaTitle { get; set; } = "";
+        public int CurrentPage { get; set; }
+        public int TotalPages { get; set; }
+        public bool IsCompleted { get; set; }
+        public DateTimeOffset? LastReadAt { get; set; }
+    }
+
+    private class UserRatingSummaryDTO
+    {
+        public int MangaId { get; set; }
+        public string MangaTitle { get; set; } = "";
+        public int RatingValue { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+    }
+}

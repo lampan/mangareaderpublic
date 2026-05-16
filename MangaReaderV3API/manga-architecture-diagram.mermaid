@@ -1,0 +1,72 @@
+graph TB
+    subgraph Client
+        Frontend["Frontend Application"]
+    end
+
+    subgraph API["MangaReaderV3API"]
+        subgraph Controllers["Controllers Layer"]
+            MC["MangaController"]
+            MDWC["MangaDirectoryWatcherController"]
+        end
+
+        subgraph Services["Services Layer"]
+            MDWS["MangaDirectoryWatcherService"]
+            FPS["FileProcessingService"]
+            MFS["MangaFileScanner"]
+            MM["MangaMetadataReader"]
+            CS["CacheService"]
+            FPH["FileProcessingHelper"]
+            PS["PerformanceMetricsService"]
+        end
+
+        subgraph Repository["Repository Layer"]
+            MR["MangaRepository"]
+            MRH["MangaRelationshipHandler"]
+            DB["DatabaseQuery<T>"]
+        end
+
+        subgraph Data["Data Layer"]
+            DBC["AppDbContext"]
+            Models["Entity Models"]
+            DTO["Data Transfer Objects"]
+            Mapper["Entity Mappers"]
+        end
+    end
+
+    subgraph Storage
+        Postgres["PostgreSQL Database"]
+        FS["File System"]
+    end
+
+    %% Connection between layers
+    Frontend <--> MC & MDWC
+    MC & MDWC <--> MR
+    MDWC --> MDWS
+    MR --> DB & MRH & CS
+    DB <--> DBC
+    MDWS --> MFS
+    MFS --> FPS & MM & MR
+    FPS --> FPH
+    
+    %% Database connections
+    DBC <--> Postgres
+    Models <--> DBC
+    MR --> Mapper
+    Mapper --> DTO
+    
+    %% File system connections
+    MDWS <--> FS
+    FPS <--> FS
+    
+    %% Optional formatting
+    classDef controller fill:#d4f0f0,stroke:#333,stroke-width:1px;
+    classDef service fill:#ffecb3,stroke:#333,stroke-width:1px;
+    classDef repository fill:#e8d5e7,stroke:#333,stroke-width:1px;
+    classDef data fill:#d5e8d4,stroke:#333,stroke-width:1px;
+    classDef external fill:#f8cecc,stroke:#333,stroke-width:1px;
+    
+    class MC,MDWC controller;
+    class MDWS,FPS,MFS,MM,CS,FPH,PS service;
+    class MR,MRH,DB repository;
+    class DBC,Models,DTO,Mapper data;
+    class Postgres,FS external;

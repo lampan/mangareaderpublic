@@ -1,0 +1,223 @@
+@inherits LayoutComponentBase
+
+
+<MudLayout>
+    <MudAppBar Elevation="1">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
+            OnClick="@((e) => DrawerToggle())" />
+        <MudText Typo="Typo.h5" Class="ml-3">MangaReader V3</MudText>
+        <MudSpacer />
+        <MudMenu Icon="@Icons.Material.Filled.ArrowDropDown" Color="Color.Inherit"
+                 AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight"
+                 data-testid="switch-version-menu">
+            <MudMenuItem OnClick="NavigateToClassic" data-testid="switch-to-classic">
+                Classic (Blazor WASM)
+            </MudMenuItem>
+            <MudMenuItem OnClick="NavigateToNew" data-testid="switch-to-new">
+                New (Blazor Web)
+            </MudMenuItem>
+            <MudMenuItem OnClick="NavigateToHtmx" data-testid="switch-to-htmx">
+                HTMX
+            </MudMenuItem>
+        </MudMenu>
+        <AuthorizeView>
+            <Authorized>
+                <MudButton Color="Color.Inherit" OnClick="Logout">Logout</MudButton>
+            </Authorized>
+            <NotAuthorized>
+                <MudButton Color="Color.Inherit" href="login">Login</MudButton>
+            </NotAuthorized>
+        </AuthorizeView>
+    </MudAppBar>
+    <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="2"
+        Variant="@DrawerVariant.Responsive">
+        <MudNavMenu>
+            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Home">Home</MudNavLink>
+            <MudNavLink Href="/manga" Icon="@Icons.Material.Filled.LibraryBooks">Library</MudNavLink>
+            <MudNavLink Href="/favorites" Icon="@Icons.Material.Filled.Favorite">Favorites</MudNavLink>
+            <AuthorizeView>
+                <Authorized>
+                    <MudNavLink Href="/progress" Icon="@Icons.Material.Filled.History">Reading Progress</MudNavLink>
+                </Authorized>
+            </AuthorizeView>
+            <AuthorizeView Roles="Admin">
+                <Authorized>
+                    <MudNavGroup Title="Admin" Icon="@Icons.Material.Filled.AdminPanelSettings" Expanded="true">
+                        <MudNavLink Href="/admin/dashboard" Icon="@Icons.Material.Filled.Dashboard">Dashboard
+                        </MudNavLink>
+                        <MudNavLink Href="/admin/cache" Icon="@Icons.Material.Filled.Memory">Cache</MudNavLink>
+                        <MudNavLink Href="/admin/queues" Icon="@Icons.Material.Filled.Queue">Queues</MudNavLink>
+                        <MudNavLink Href="/admin/backup" Icon="@Icons.Material.Filled.Backup">Backup</MudNavLink>
+                        <MudNavLink Href="/admin/maintenance" Icon="@Icons.Material.Filled.Build">Maintenance</MudNavLink>
+                        <MudNavLink Href="/admin/chapter-groups" Icon="@Icons.Material.Filled.MenuBook">Chapter Groups</MudNavLink>
+                        <MudNavLink Href="/admin/users" Icon="@Icons.Material.Filled.People">User Management</MudNavLink>
+                        <MudNavLink Href="/admin/configuration" Icon="@Icons.Material.Filled.Settings">Configuration</MudNavLink>
+                        <MudNavLink Href="/performance" Icon="@Icons.Material.Filled.Speed">Performance</MudNavLink>
+                    </MudNavGroup>
+                </Authorized>
+            </AuthorizeView>
+        </MudNavMenu>
+    </MudDrawer>
+    <MudMainContent>
+        <MudContainer MaxWidth="MaxWidth.False" Class="pa-4">
+            @Body
+        </MudContainer>
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    [Inject] private IAccountManagement AccountManagement { get; set; } = default!;
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    bool _drawerOpen = true;
+
+    private readonly MudTheme _darkTheme = new()
+        {
+            PaletteDark = new PaletteDark()
+            {
+                Black = "#1a1a2e",
+                Background = "#1e1e2f",
+                BackgroundGray = "#252538",
+                Surface = "#2a2a40",
+                DrawerBackground = "#1e1e2f",
+                DrawerText = "rgba(255,255,255,0.8)",
+                DrawerIcon = "rgba(255,255,255,0.6)",
+                AppbarBackground = "#252538",
+                AppbarText = "rgba(255,255,255,0.9)",
+                TextPrimary = "rgba(255,255,255,0.87)",
+                TextSecondary = "rgba(255,255,255,0.6)",
+                ActionDefault = "#a0a0b0",
+                ActionDisabled = "rgba(255,255,255,0.26)",
+                ActionDisabledBackground = "rgba(255,255,255,0.12)",
+                Divider = "rgba(255,255,255,0.12)",
+                DividerLight = "rgba(255,255,255,0.06)",
+                TableLines = "rgba(255,255,255,0.12)",
+                LinesDefault = "rgba(255,255,255,0.12)",
+                LinesInputs = "rgba(255,255,255,0.3)",
+                TextDisabled = "rgba(255,255,255,0.38)",
+                Primary = "#7c3aed",
+                PrimaryContrastText = "#ffffff",
+                Secondary = "#10b981",
+                SecondaryContrastText = "#ffffff",
+                Tertiary = "#06b6d4",
+                TertiaryContrastText = "#ffffff",
+                Info = "#3b82f6",
+                Success = "#22c55e",
+                Warning = "#f59e0b",
+                Error = "#ef4444",
+                Dark = "#1a1a2e",
+                DarkContrastText = "#ffffff",
+                HoverOpacity = 0.08,
+                GrayDefault = "#6b7280",
+                GrayLight = "#9ca3af",
+                GrayLighter = "#d1d5db",
+                GrayDark = "#4b5563",
+                GrayDarker = "#374151",
+                OverlayDark = "rgba(0,0,0,0.5)",
+                OverlayLight = "rgba(255,255,255,0.1)"
+            }
+        };
+
+    void DrawerToggle()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+
+    private void NavigateToClassic()
+    {
+        Navigation.NavigateTo(BuildClassicUrl(), forceLoad: true);
+    }
+
+    private void NavigateToNew()
+    {
+        Navigation.NavigateTo(BuildNewUrl(), forceLoad: true);
+    }
+
+    private void NavigateToHtmx()
+    {
+        Navigation.NavigateTo(BuildHtmxUrl(), forceLoad: true);
+    }
+
+    private string BuildClassicUrl()
+    {
+        var pathAndQuery = StripFrontendPrefix(new Uri(Navigation.Uri).PathAndQuery);
+        pathAndQuery = NormalizeLegacyPath(pathAndQuery);
+
+        if (string.IsNullOrEmpty(pathAndQuery) || pathAndQuery == "/")
+            return "/manga";
+
+        if (pathAndQuery.StartsWith("/?", StringComparison.Ordinal))
+            return $"/manga{pathAndQuery[1..]}";
+
+        return pathAndQuery;
+    }
+
+    private string BuildNewUrl() => $"/new{BuildClassicUrl()}";
+
+    private string BuildHtmxUrl()
+    {
+        var classicUrl = BuildClassicUrl();
+        var queryIndex = classicUrl.IndexOf('?');
+        var path = queryIndex >= 0 ? classicUrl[..queryIndex] : classicUrl;
+        var query = queryIndex >= 0 ? classicUrl[queryIndex..] : string.Empty;
+
+        const string canonicalDetailPrefix = "/manga/";
+        if (path.StartsWith(canonicalDetailPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var detailId = path[canonicalDetailPrefix.Length..].Trim('/');
+            if (int.TryParse(detailId, out _))
+                return $"/htmx/manga/detail/{detailId}{query}";
+        }
+
+        return $"/htmx{classicUrl}";
+    }
+
+    private static string StripFrontendPrefix(string pathAndQuery)
+    {
+        var prefixes = new[] { "/new", "/htmx" };
+        foreach (var prefix in prefixes)
+        {
+            if (pathAndQuery.Equals(prefix, StringComparison.OrdinalIgnoreCase))
+                return "/";
+
+            if (pathAndQuery.StartsWith($"{prefix}/", StringComparison.OrdinalIgnoreCase))
+                return pathAndQuery[prefix.Length..];
+
+            if (pathAndQuery.StartsWith($"{prefix}?", StringComparison.OrdinalIgnoreCase))
+                return $"/{pathAndQuery[prefix.Length..]}";
+        }
+
+        return pathAndQuery;
+    }
+
+    private static string NormalizeLegacyPath(string pathAndQuery)
+    {
+        if (string.IsNullOrEmpty(pathAndQuery))
+            return pathAndQuery;
+
+        var queryIndex = pathAndQuery.IndexOf('?');
+        var path = queryIndex >= 0 ? pathAndQuery[..queryIndex] : pathAndQuery;
+        var query = queryIndex >= 0 ? pathAndQuery[queryIndex..] : string.Empty;
+
+        if (path.Equals("/Manga", StringComparison.OrdinalIgnoreCase) ||
+            path.Equals("/Manga/Index", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"/manga{query}";
+        }
+
+        const string legacyDetailPrefix = "/Manga/Detail/";
+        if (path.StartsWith(legacyDetailPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var idPart = path[legacyDetailPrefix.Length..];
+            return $"/manga/{idPart}{query}";
+        }
+
+        return $"{path}{query}";
+    }
+
+    private async Task Logout()
+    {
+        await AccountManagement.LogoutAsync();
+        Navigation.NavigateTo("login");
+    }
+}

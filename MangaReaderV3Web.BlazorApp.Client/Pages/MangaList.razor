@@ -1,0 +1,738 @@
+@page "/"
+@page "/manga"
+@using MangaReaderV3Web.Generated
+@using MangaReaderV3Web.BlazorApp.Client.Models
+@using MangaReaderV3Web.BlazorApp.Client.Components
+@using System.Net.Http.Json
+@inject IMangaClient MangaClient
+@inject IFavoritesClient FavoritesClient
+@inject IReadingProgressClient ReadingProgressClient
+@inject IJSRuntime JSRuntime
+@inject ISnackbar Snackbar
+@inject ISearchStateService SearchState
+@inject NavigationManager NavigationManager
+@inject IConfiguration Configuration
+@inject MangaTransferService MangaTransferService
+@inject IDisplaySettingsService DisplaySettingsService
+@inject IDialogService DialogService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject IHttpClientFactory HttpClientFactory
+@inject ILocalStorageCacheService LocalStorageCache
+@implements IAsyncDisposable
+
+<PageTitle>Manga Library</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
+    <MudText Typo="Typo.h3" GutterBottom="true">Manga Library</MudText>
+
+    <div class="manga-library-container px-4">
+        @* Search Bar centered on top, Controls centered below *@
+        <div class="manga-grid-header d-flex flex-column align-center gap-4 mb-2">
+            @* Search Bar Row *@
+            <div class="manga-grid-search w-100 d-flex justify-center" style="max-width: 800px;">
+                <SearchSuggestions Value="@_searchString"
+                    ValueChanged="@OnSearchStringChanged"
+                    OnSearchTriggered="@OnSearch"
+                    Placeholder="Search manga..."
+                    Class="manga-search-input" />
+            </div>
+
+            @* Controls Row *@
+            <div class="manga-toolbar d-flex flex-wrap gap-1 align-center justify-center">
+                <div class="relative">
+                    <MudIconButton Icon="@Icons.Material.Filled.HelpOutline" OnClick="@ToggleHelp"
+                        Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined" id="help-icon-trigger" />
+                    <MudPopover Open="@_helpOpen" AnchorOrigin="Origin.BottomCenter" TransformOrigin="Origin.TopCenter"
+                        Fixed="true" Class="pa-4 mt-2" Style="background: var(--mud-palette-surface); border: 1px solid var(--mud-palette-divider); box-shadow: var(--mud-elevation-4); border-radius: 8px; min-width: 320px;">
+                        <div class="d-flex justify-space-between align-center mb-4">
+                            <MudText Typo="Typo.subtitle2" Color="Color.Primary" Style="font-weight: 700;">Advanced Search Syntax</MudText>
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="@ToggleHelp" />
+                        </div>
+                        <div style="display: grid; grid-template-columns: auto 1fr; gap: 12px 20px; align-items: center;">
+                            <code style="background: rgba(var(--mud-palette-info-rgb), 0.15); padding: 4px 8px; border-radius: 6px; color: var(--mud-palette-info); font-weight: 600; font-family: monospace;">artist:name</code>
+                            <MudText Typo="Typo.body2">Search by artist</MudText>
+                            <code style="background: rgba(var(--mud-palette-info-rgb), 0.15); padding: 4px 8px; border-radius: 6px; color: var(--mud-palette-info); font-weight: 600; font-family: monospace;">female:tag</code>
+                            <MudText Typo="Typo.body2">Namespace (f:, l:)</MudText>
+                            <code style="background: rgba(var(--mud-palette-error-rgb), 0.15); padding: 4px 8px; border-radius: 6px; color: var(--mud-palette-error); font-weight: 600; font-family: monospace;">-tag</code>
+                            <MudText Typo="Typo.body2">Exclude term</MudText>
+                            <code style="background: rgba(var(--mud-palette-warning-rgb), 0.15); padding: 4px 8px; border-radius: 6px; color: var(--mud-palette-warning); font-weight: 600; font-family: monospace;">a ~ b</code>
+                            <MudText Typo="Typo.body2">OR logic</MudText>
+                            <code style="background: rgba(var(--mud-palette-success-rgb), 0.15); padding: 4px 8px; border-radius: 6px; color: var(--mud-palette-success); font-weight: 600; font-family: monospace;">"phrase"</code>
+                            <MudText Typo="Typo.body2">Exact phrase</MudText>
+                        </div>
+                    </MudPopover>
+                </div>
+
+                @* Settings Cog Wheel *@
+                <MudMenu Icon="@Icons.Material.Filled.Settings" Color="Color.Default" Variant="Variant.Outlined"
+                    AnchorOrigin="Origin.BottomCenter" TransformOrigin="Origin.TopCenter" Dense="true"
+                    PopoverClass="pa-4" Style="background: var(--mud-palette-surface);">
+                    <div class="px-4 py-2" style="min-width: 280px; overflow-x: hidden;">
+                        <MudText Typo="Typo.subtitle2" Class="mb-4" Color="Color.Primary">Display Options</MudText>
+                        <MudSlider T="int" Value="@_settings.ItemsPerPage" ValueChanged="@OnItemsPerPageChanged"
+                            Min="12" Max="96" Step="12" Color="Color.Info" Class="mb-4">
+                            Manga per page: @_settings.ItemsPerPage
+                        </MudSlider>
+                        <MudSlider T="int" Value="@_settings.CardWidth" ValueChanged="@(async (int w) => { _settings.CardWidth = w; await SaveDisplaySettings(); })"
+                            Min="120" Max="400" Step="1" Color="Color.Primary" Class="mb-4">
+                            Thumbnail Size: @_settings.CardWidth px
+                        </MudSlider>
+                        <MudSlider T="double" Value="@_settings.CardAspectRatio" ValueChanged="@(async (double r) => { _settings.CardAspectRatio = r; await SaveDisplaySettings(); })"
+                            Min="1.0" Max="1.8" Step="0.01" Color="Color.Secondary" Class="mb-4">
+                            Aspect Ratio: @_settings.CardAspectRatio.ToString("F2")
+                        </MudSlider>
+                        <MudSlider T="int" Value="@_settings.GridMaxWidth" ValueChanged="@(async (int w) => { _settings.GridMaxWidth = w; await SaveDisplaySettings(); })"
+                            Min="50" Max="100" Step="1" Color="Color.Warning" Class="mb-4">
+                            Container Width: @_settings.GridMaxWidth%
+                        </MudSlider>
+                        <MudSlider T="double" Value="@_settings.TitleFontSize" ValueChanged="@(async (double s) => { _settings.TitleFontSize = s; await SaveDisplaySettings(); })"
+                            Min="0.6" Max="1.4" Step="0.05" Color="Color.Tertiary">
+                            Title Size: @_settings.TitleFontSize.ToString("F2") rem
+                        </MudSlider>
+                    </div>
+                </MudMenu>
+
+                @* Sort Dropdown *@
+                <MudSelect T="string" Value="@_sortByValue" ValueChanged="@OnSortChanged"
+                    Label="Sort" Variant="Variant.Outlined" Dense="true"
+                    Class="manga-sort-select" Style="min-width: 180px; background: var(--mud-palette-surface);">
+                    <MudSelectItem Value="@("dateAdded_desc")">Newest first</MudSelectItem>
+                    <MudSelectItem Value="@("dateAdded_asc")">Oldest first</MudSelectItem>
+                    <MudSelectItem Value="@("title_asc")">Title A-Z</MudSelectItem>
+                    <MudSelectItem Value="@("title_desc")">Title Z-A</MudSelectItem>
+                    <MudSelectItem Value="@("rating_desc")">Rating</MudSelectItem>
+                    <MudSelectItem Value="@("rating_asc")">Rating (low)</MudSelectItem>
+                    <MudSelectItem Value="@("lastviewed_desc")">Viewed</MudSelectItem>
+                    <MudSelectItem Value="@("viewcount_desc")">Most viewed</MudSelectItem>
+                    <MudSelectItem Value="@("lastmodified_desc")">Modified (new)</MudSelectItem>
+                    <MudSelectItem Value="@("lastmodified_asc")">Modified (old)</MudSelectItem>
+                </MudSelect>
+
+                @* Category Filter *@
+                <div class="d-flex align-center gap-1">
+                    <MudAutocomplete T="CategorySelection" Label="Category" Value="@_selectedCategory" ValueChanged="@OnCategoryAutocompleteChanged"
+                        SearchFunc="@SearchCategories" ToStringFunc="@(c => c?.Name)"
+                        Variant="Variant.Outlined" Dense="true" Clearable="true"
+                        Class="manga-category-select" Style="min-width: 140px; background: var(--mud-palette-surface);"
+                        MaxItems="100" DebounceInterval="300" MinCharacters="0"
+                        data-testid="category-autocomplete" />
+                    <MudTooltip Text="Browse all categories">
+                        <MudIconButton Icon="@Icons.Material.Filled.FolderOpen" Size="Size.Small"
+                                       Variant="Variant.Outlined" Color="Color.Primary"
+                                       OnClick="@OpenCategoryBrowser"
+                                       data-testid="browse-categories-btn" />
+                    </MudTooltip>
+                </div>
+
+                @* Category Sort *@
+                <MudSelect T="string" Value="@_categorySortBy" ValueChanged="@OnCategorySortChanged"
+                    Label="Cat. Sort" Variant="Variant.Outlined" Dense="true"
+                    Style="min-width: 130px; background: var(--mud-palette-surface);"
+                    data-testid="category-sort-select">
+                    <MudSelectItem Value="@("name_asc")">Name A-Z</MudSelectItem>
+                    <MudSelectItem Value="@("name_desc")">Name Z-A</MudSelectItem>
+                    <MudSelectItem Value="@("modified_desc")">Modified</MudSelectItem>
+                    <MudSelectItem Value="@("created_desc")">Newest</MudSelectItem>
+                </MudSelect>
+
+                @if (_hasActiveFilters)
+                {
+                    <MudButton StartIcon="@Icons.Material.Filled.Clear" OnClick="@ClearAllFilters"
+                        Color="Color.Error" Variant="Variant.Text" Size="Size.Small"
+                        Class="manga-clear-button">
+                        Clear All
+                    </MudButton>
+                }
+            </div>
+        </div>
+
+        @* Results count *@
+        <MudText Typo="Typo.body2" Class="manga-count ml-auto mb-1" Color="Color.Secondary">
+            @(_totalItems) manga
+        </MudText>
+
+        @* Top Pagination *@
+        @if (_totalPages > 1 && !_loading)
+        {
+            <div class="manga-grid-pagination d-flex align-center justify-center gap-2">
+                <MudPagination Count="@_totalPages" Selected="@_pageNumber" SelectedChanged="@OnPageChanged"
+                    Color="Color.Primary" Variant="Variant.Filled" ShowFirstButton="true" ShowLastButton="true" />
+            </div>
+        }
+
+        @* Loading State - Skeleton Cards *@
+        @if (_loading)
+        {
+            <div class="manga-grid-container mb-8" style="@($"max-width: {_settings.GridMaxWidth}%; margin: 0 auto;")">
+                <div class="manga-grid" style="@($"grid-template-columns: repeat(auto-fill, minmax({_settings.CardWidth}px, 1fr));")">
+                    @for (int i = 0; i < _settings.ItemsPerPage; i++)
+                    {
+                        <SkeletonCard AspectRatio="@_settings.CardAspectRatio" ShowTags="true" />
+                    }
+                </div>
+            </div>
+        }
+        @* Empty State *@
+        else if (!_filteredMangaItems.Any())
+        {
+            <div class="manga-grid-empty">
+                <MudIcon Icon="@Icons.Material.Filled.LibraryBooks" Class="manga-grid-empty-icon" />
+                <MudText Typo="Typo.h6">No manga found</MudText>
+                <MudText Typo="Typo.body2">Try adjusting your search or add some manga to your library.</MudText>
+            </div>
+        }
+        @* Manga Grid *@
+        else
+        {
+            <div class="manga-grid-container mb-8" style="@($"max-width: {_settings.GridMaxWidth}%; margin: 0 auto;")">
+                <div class="manga-grid" style="@($"grid-template-columns: repeat(auto-fill, minmax({_settings.CardWidth}px, 1fr));")">
+                    @foreach (var manga in _filteredMangaItems)
+                    {
+                        var version = manga.ThumbnailLastModified?.Ticks ?? 0;
+                        var thumbnailUrl = $"{_baseUrl}api/Manga/thumbnail/{manga.MangaId}?v={version}";
+
+                        <div class="manga-card-wrapper">
+                            <div class="manga-card"
+                                 style="@($"aspect-ratio: 1 / {_settings.GetAspectRatioCss()};")"
+                                 @onmouseenter="@(() => PrefetchManga(manga.MangaId))"
+                                 data-testid="manga-card-@manga.MangaId">
+                                <a href="@($"read/{manga.MangaId}/{GetResumePageNumber(manga.MangaId)}")" class="manga-card-overlay-link" aria-label="Read @manga.Title"></a>
+                                <div class="manga-card-image-container">
+                                    <img src="@thumbnailUrl" alt="@manga.Title" class="manga-card-thumbnail" loading="lazy" />
+                                    @{
+                                        var progressPercent = GetProgressPercent(manga.MangaId, manga.TotalPages);
+                                    }
+                                    @if (progressPercent > 0)
+                                    {
+                                        <div class="manga-card-progress" title="@($"{progressPercent:F0}% read")">
+                                            <div class="manga-card-progress-bar" style="width: @($"{progressPercent}%")"></div>
+                                        </div>
+                                    }
+                                </div>
+                                <div class="manga-card-overlay-top">
+                                    <p class="manga-card-author">@(manga.MangaAuthors?.FirstOrDefault()?.Name ?? "Unknown Author")</p>
+                                </div>
+                                <div class="manga-card-overlay-bottom">
+                                    <a href="@($"read/{manga.MangaId}/{GetResumePageNumber(manga.MangaId)}")"
+                                       class="manga-card-title-link" @onclick:stopPropagation="true">
+                                        <h4 class="manga-card-title" style="font-size: @(_settings.TitleFontSize.ToString("F2", System.Globalization.CultureInfo.InvariantCulture))rem">@manga.Title</h4>
+                                    </a>
+                                    <div class="manga-card-actions">
+                                        <a href="@($"manga/{manga.MangaId}")" class="manga-card-details-btn"
+                                            @onclick:stopPropagation="true" data-testid="details-button">
+                                            <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Class="mr-1" /> Details
+                                        </a>
+                                        <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small"
+                                            AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight"
+                                            data-testid="manga-card-menu" Class="manga-card-menu-btn">
+                                            <MudMenuItem Href="@($"manga/{manga.MangaId}")" data-testid="menu-details">
+                                                Details
+                                            </MudMenuItem>
+                                            <MudMenuItem Href="@($"read/{manga.MangaId}/1")" data-testid="menu-read">
+                                                Start Reading
+                                            </MudMenuItem>
+                                            <MudDivider />
+                                            <MudMenuItem Href="@($"/manga?details={manga.MangaId}")" Target="_blank"
+                                                data-testid="menu-open-classic">
+                                                Open in Classic Version
+                                            </MudMenuItem>
+                                        </MudMenu>
+                                    </div>
+                                </div>
+                            </div>
+
+                            @if (manga.MangaTags?.Any() == true)
+                            {
+                                <div class="manga-card-tags-container">
+                                    <div class="manga-card-tags">
+                                        @foreach (var tag in manga.MangaTags.Take(3))
+                                        {
+                                            <span class="manga-card-tag @GetTagCssClass(tag.Prefix)"
+                                                  title="@(string.IsNullOrEmpty(tag.Prefix) ? tag.TagName : $"{tag.Prefix}:{tag.TagName}")"
+                                                  @onclick="@(() => SearchByTag(tag))"
+                                                  @onclick:stopPropagation="true">
+                                                @tag.TagName
+                                            </span>
+                                        }
+                                        @if (manga.MangaTags.Count > 3)
+                                        {
+                                            <span class="manga-card-tag manga-card-tag-more">
+                                                +@(manga.MangaTags.Count - 3)
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        @* Bottom Pagination *@
+        @if (_totalPages > 1 && !_loading)
+        {
+            <div class="manga-grid-pagination d-flex align-center justify-center gap-2">
+                <MudPagination Count="@_totalPages" Selected="@_pageNumber" SelectedChanged="@OnPageChanged"
+                    Color="Color.Primary" Variant="Variant.Filled" ShowFirstButton="true" ShowLastButton="true" />
+            </div>
+        }
+    </div>
+</MudContainer>
+
+<style>
+    .manga-card-image-container { position: relative; width: 100%; height: 100%; }
+    .manga-card-progress { position: absolute; bottom: 0; left: 0; width: 100%; height: 4px; background-color: rgba(0, 0, 0, 0.5); z-index: 5; }
+    .manga-card-progress-bar { height: 100%; background: linear-gradient(90deg, var(--mud-palette-primary), var(--mud-palette-primary-lighten)); transition: width 0.3s ease; }
+    .manga-card-overlay-link { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 10; cursor: pointer; }
+    .manga-card-title-link { position: relative; z-index: 20; text-decoration: none; color: inherit; display: block; }
+    .manga-card-title-link:hover .manga-card-title { text-decoration: underline; }
+    .manga-card { position: relative; }
+    .manga-card-actions { position: relative; z-index: 20; }
+    .manga-card-details-btn { display: inline-flex; align-items: center; justify-content: center; background-color: var(--mud-palette-primary); color: var(--mud-palette-primary-text); border: none; border-radius: 4px; padding: 4px 12px; font-size: 0.875rem; font-weight: 500; text-transform: uppercase; cursor: pointer; transition: background-color 0.2s; text-decoration: none; }
+    .manga-card-details-btn:hover { background-color: var(--mud-palette-primary-darken); }
+    .manga-card-wrapper { display: flex; flex-direction: column; position: relative; }
+    .manga-card-tags-container { background: var(--mud-palette-surface); border: 1px solid var(--mud-palette-lines-default); border-top: none; border-radius: 0 0 8px 8px; margin-top: -4px; }
+    .manga-card-tags { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 6px; min-height: 32px; }
+    .manga-card-tag { font-size: 0.65rem; padding: 3px 8px; border-radius: 4px; background-color: rgba(var(--mud-palette-primary-rgb), 0.12); color: var(--mud-palette-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 85px; cursor: pointer; transition: all 0.15s ease; border: 1px solid transparent; }
+    .manga-card-tag:hover { transform: scale(1.05); border-color: var(--mud-palette-primary); }
+    .manga-card-tag.tag-female { background-color: rgba(var(--mud-palette-error-rgb), 0.15); color: var(--mud-palette-error); }
+    .manga-card-tag.tag-male { background-color: rgba(var(--mud-palette-info-rgb), 0.15); color: var(--mud-palette-info); }
+    .manga-card-tag.tag-artist { background-color: rgba(var(--mud-palette-secondary-rgb), 0.15); color: var(--mud-palette-secondary); }
+    .manga-card-tag.tag-parody { background-color: rgba(var(--mud-palette-success-rgb), 0.15); color: var(--mud-palette-success); }
+    .manga-card-tag-more { background-color: var(--mud-palette-primary); color: var(--mud-palette-primary-text); font-weight: 600; }
+</style>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Query { get; set; }
+
+    [SupplyParameterFromQuery(Name = "p")]
+    public int? PageParam { get; set; }
+
+    [SupplyParameterFromQuery(Name = "sort")]
+    public string? SortParam { get; set; }
+
+    [SupplyParameterFromQuery(Name = "cat")]
+    public int? CategoryParam { get; set; }
+
+    private List<MangaDTO> _mangaItems = new();
+    private List<MangaDTO> _filteredMangaItems = new();
+    private List<CategorySelection> _flattenedCategories = new();
+    private int? _selectedCategoryId;
+    private CategorySelection? _selectedCategory;
+    private string _searchString = "";
+    private bool _loading = true;
+    private int _pageNumber = 1;
+    private int _pageSize = 24;
+    private int _totalItems = 0;
+    private int _totalPages => (int)Math.Ceiling((double)_totalItems / _pageSize);
+    private bool _helpOpen = false;
+    private UserDisplaySettings _settings = new();
+    private bool _isAuthenticated = false;
+    private string _baseUrl = "";
+    private string _sortBy = "dateAdded";
+    private bool _descending = true;
+    private string _sortByValue = "dateAdded_desc";
+    private string _categorySortBy = "name_asc";
+    private bool _hasActiveFilters => !string.IsNullOrEmpty(_searchString) || _sortByValue != "dateAdded_desc" || _selectedCategoryId.HasValue;
+    private Dictionary<int, UserReadingProgressDTO> _readingProgress = new();
+    private bool _isDisposed;
+
+    protected override void OnInitialized()
+    {
+        _baseUrl = "/";
+
+        var cacheKey = GetCacheKey();
+        if (MangaTransferService.TryGetFreshLibraryResult(cacheKey, out var cachedResult) && cachedResult != null)
+        {
+            _mangaItems = cachedResult.Items.ToList();
+            _filteredMangaItems = _mangaItems.ToList();
+            _totalItems = cachedResult.TotalCount;
+            _loading = false;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authTask = AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var settingsTask = DisplaySettingsService.GetSettingsAsync();
+
+        _baseUrl = "/";
+
+        var authState = await authTask;
+        _isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
+
+        _settings = await settingsTask;
+        _pageSize = _settings.ItemsPerPage;
+        _categorySortBy = _settings.CategorySortBy;
+
+        if (SearchState.IsInitialized && string.IsNullOrEmpty(Query) && !PageParam.HasValue && string.IsNullOrEmpty(SortParam) && !CategoryParam.HasValue)
+        {
+            _searchString = SearchState.SearchTerm;
+            _pageNumber = SearchState.PageNumber;
+            if (!string.IsNullOrEmpty(SearchState.SortBy))
+            {
+                _sortBy = SearchState.SortBy;
+                _descending = SearchState.Descending;
+                _sortByValue = $"{_sortBy}_{(_descending ? "desc" : "asc")}";
+            }
+        }
+
+        await Task.WhenAll(LoadCategories(), LoadReadingProgress());
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        bool stateChanged = false;
+
+        var newSearchString = Query ?? "";
+        if (_searchString != newSearchString) { _searchString = newSearchString; SearchState.SearchTerm = _searchString; stateChanged = true; }
+
+        var newPage = PageParam ?? 1;
+        if (_pageNumber != newPage) { _pageNumber = newPage; stateChanged = true; }
+
+        var newSort = SortParam ?? "dateAdded_desc";
+        if (_sortByValue != newSort)
+        {
+            _sortByValue = newSort;
+            if (_sortByValue.Contains('_'))
+            {
+                var parts = _sortByValue.Split('_');
+                _sortBy = parts[0];
+                _descending = parts[1] == "desc";
+            }
+            SearchState.SortBy = _sortBy;
+            SearchState.Descending = _descending;
+            stateChanged = true;
+        }
+
+        if (_selectedCategoryId != CategoryParam)
+        {
+            _selectedCategoryId = CategoryParam;
+            if (_selectedCategoryId.HasValue)
+            {
+                _selectedCategory = _flattenedCategories.FirstOrDefault(c => c.Id == _selectedCategoryId.Value);
+            }
+            else
+            {
+                _selectedCategory = null;
+            }
+            stateChanged = true;
+        }
+
+        if (stateChanged || _mangaItems.Count == 0)
+        {
+            SearchState.IsInitialized = true;
+            await LoadMangaList();
+        }
+    }
+
+    private string GetCacheKey() => $"{_searchString}_{_pageNumber}_{_pageSize}_{_sortBy}_{_descending}_{_selectedCategoryId}";
+
+    private async Task LoadMangaList()
+    {
+        var cacheKey = GetCacheKey();
+
+        if (MangaTransferService.TryGetFreshLibraryResult(cacheKey, out var cachedResult) && cachedResult != null)
+        {
+            _mangaItems = cachedResult.Items.ToList();
+            _totalItems = cachedResult.TotalCount;
+            _filteredMangaItems = _mangaItems.ToList();
+            _loading = false;
+            StateHasChanged();
+            return;
+        }
+
+        if (_mangaItems.Count == 0)
+        {
+            _loading = true;
+            StateHasChanged();
+        }
+
+        try
+        {
+            var request = new AdvancedSearchRequest
+            {
+                Query = _searchString,
+                SortBy = _sortBy,
+                Descending = _descending,
+                PageNumber = _pageNumber,
+                PageSize = _pageSize,
+                CategoryIds = _selectedCategoryId.HasValue ? new List<int> { _selectedCategoryId.Value } : null
+            };
+
+            var pagedResult = await MangaClient.AdvancedSearchAsync(request);
+            _mangaItems = pagedResult.Items.ToList();
+            _totalItems = pagedResult.TotalCount;
+            MangaTransferService.SetLibraryResult(cacheKey, pagedResult);
+            _filteredMangaItems = _mangaItems.ToList();
+        }
+        catch (Exception ex)
+        {
+            if (!_mangaItems.Any())
+            {
+                Snackbar.Add($"Error loading data: {ex.Message}", Severity.Error);
+                _mangaItems = new List<MangaDTO>();
+                _filteredMangaItems = new List<MangaDTO>();
+                _totalItems = 0;
+            }
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private Dictionary<string, object?> BuildQueryParams(string? q = null, int? p = null, string? sort = null, int? cat = null,
+        bool useQ = false, bool useP = false, bool useSort = false, bool useCat = false)
+    {
+        return new Dictionary<string, object?>
+        {
+            ["q"] = useQ ? (string.IsNullOrWhiteSpace(q) ? null : q) : (string.IsNullOrWhiteSpace(_searchString) ? null : _searchString),
+            ["p"] = useP ? (p > 1 ? p : null) : (_pageNumber > 1 ? _pageNumber : null),
+            ["sort"] = useSort ? (sort == "dateAdded_desc" ? null : sort) : (_sortByValue == "dateAdded_desc" ? null : _sortByValue),
+            ["cat"] = useCat ? cat : _selectedCategoryId
+        };
+    }
+
+    private async Task OnItemsPerPageChanged(int count)
+    {
+        _settings.ItemsPerPage = count;
+        _pageSize = count;
+        await DisplaySettingsService.SaveSettingsAsync(_settings);
+        await LoadMangaList();
+        var uri = NavigationManager.GetUriWithQueryParameters(BuildQueryParams(p: 1, useP: true));
+        NavigationManager.NavigateTo(uri, replace: true);
+    }
+
+    private async Task SaveDisplaySettings()
+    {
+        await DisplaySettingsService.SaveSettingsAsync(_settings);
+    }
+
+    private void OnSearch(string text)
+    {
+        var uri = NavigationManager.GetUriWithQueryParameters(BuildQueryParams(q: text, p: 1, useQ: true, useP: true));
+        NavigationManager.NavigateTo(uri, replace: true);
+    }
+
+    private void OnSearchStringChanged(string text) => OnSearch(text);
+    private void ToggleHelp() => _helpOpen = !_helpOpen;
+
+    private void OnPageChanged(int page)
+    {
+        var uri = NavigationManager.GetUriWithQueryParameters(BuildQueryParams(p: page, useP: true));
+        NavigationManager.NavigateTo(uri);
+    }
+
+    private void OnSortChanged(string sortValue)
+    {
+        var uri = NavigationManager.GetUriWithQueryParameters(BuildQueryParams(sort: sortValue, p: 1, useSort: true, useP: true));
+        NavigationManager.NavigateTo(uri, replace: true);
+    }
+
+    private void ClearAllFilters()
+    {
+        _selectedCategory = null;
+        var uri = NavigationManager.GetUriWithQueryParameters(new Dictionary<string, object?>
+        {
+            ["q"] = null, ["p"] = null, ["sort"] = null, ["cat"] = null
+        });
+        NavigationManager.NavigateTo(uri, replace: true);
+    }
+
+    private async Task PrefetchManga(int mangaId)
+    {
+        if (!MangaTransferService.IsCacheStale(mangaId)) return;
+        try
+        {
+            var manga = await MangaClient.GetByIdAsync(mangaId, true);
+            if (manga != null) MangaTransferService.CacheManga(manga);
+        }
+        catch { }
+    }
+
+    private async Task LoadReadingProgress()
+    {
+        if (!_isAuthenticated) { _readingProgress.Clear(); return; }
+        try
+        {
+            var progress = await ReadingProgressClient.GetAllProgressAsync(null, null);
+            _readingProgress = progress.ToDictionary(p => p.MangaId, p => p);
+        }
+        catch (Exception ex) { Console.WriteLine($"Failed to fetch reading progress: {ex.Message}"); }
+    }
+
+    private int GetResumePageNumber(int mangaId) =>
+        _readingProgress.TryGetValue(mangaId, out var p) && p.CurrentPage > 0 ? p.CurrentPage : 1;
+
+    private double GetProgressPercent(int mangaId, int? totalPages)
+    {
+        if (!_readingProgress.TryGetValue(mangaId, out var progress) || totalPages == null || totalPages <= 0) return 0;
+        return Math.Min(100, (double)progress.CurrentPage / totalPages.Value * 100);
+    }
+
+    private string GetTagCssClass(string? prefix) => prefix?.ToLower() switch
+    {
+        "female" => "tag-female",
+        "male" => "tag-male",
+        "artist" => "tag-artist",
+        "parody" => "tag-parody",
+        _ => "tag-default"
+    };
+
+    private void SearchByTag(MangaTagDto tag)
+    {
+        var searchTerm = string.IsNullOrEmpty(tag.Prefix) ? $"\"{tag.TagName}\"" : $"{tag.Prefix}:\"{tag.TagName}\"";
+        OnSearch(searchTerm);
+    }
+
+    private async Task LoadCategories()
+    {
+        try
+        {
+            var categories = await MangaClient.GetAllCategoriesAsync();
+            _flattenedCategories = FlattenCategories(categories);
+
+            if (_selectedCategoryId.HasValue && _selectedCategory == null)
+            {
+                _selectedCategory = _flattenedCategories.FirstOrDefault(c => c.Id == _selectedCategoryId.Value);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading categories: {ex.Message}");
+        }
+    }
+
+    private List<CategorySelection> FlattenCategories(ICollection<CategoryDTO> categories, int level = 0)
+    {
+        var result = new List<CategorySelection>();
+        foreach (var cat in categories)
+        {
+            result.Add(new CategorySelection
+            {
+                Id = cat.CategoryId,
+                Name = cat.CategoryName,
+                Level = level,
+                CreatedAt = cat.CreatedAt,
+                LastModified = cat.LastModified
+            });
+            if (cat.SubCategories != null && cat.SubCategories.Count > 0)
+            {
+                result.AddRange(FlattenCategories(cat.SubCategories, level + 1));
+            }
+        }
+        return result;
+    }
+
+    private async Task<IEnumerable<CategorySelection>> SearchCategories(string value, CancellationToken token)
+    {
+        try
+        {
+            var httpClient = HttpClientFactory.CreateClient("MangaApi");
+            var encodedQuery = Uri.EscapeDataString(value ?? "");
+            var response = await httpClient.GetFromJsonAsync<List<CategoryDTO>>(
+                $"api/Manga/categories/search?query={encodedQuery}&limit=100&sortBy={_categorySortBy}",
+                token);
+
+            if (response != null)
+            {
+                return response.Select(c => new CategorySelection
+                {
+                    Id = c.CategoryId,
+                    Name = c.CategoryName,
+                    Level = 0,
+                    CreatedAt = c.CreatedAt,
+                    LastModified = c.LastModified
+                }).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Server-side category search failed: {ex.Message}");
+        }
+
+        if (_flattenedCategories.Count == 0)
+        {
+            await LoadCategories();
+        }
+
+        var sorted = SortCategories(_flattenedCategories);
+
+        if (string.IsNullOrEmpty(value))
+            return sorted;
+
+        return sorted.Where(x => x.Name.Contains(value, StringComparison.InvariantCultureIgnoreCase));
+    }
+
+    private void OnCategoryAutocompleteChanged(CategorySelection? category)
+    {
+        _selectedCategory = category;
+        OnCategoryFilterChanged(category?.Id);
+    }
+
+    private void OnCategoryFilterChanged(int? categoryId)
+    {
+        var uri = NavigationManager.GetUriWithQueryParameters(BuildQueryParams(cat: categoryId, p: 1, useCat: true, useP: true));
+        NavigationManager.NavigateTo(uri, replace: true);
+    }
+
+    private async Task OnCategorySortChanged(string sortValue)
+    {
+        _categorySortBy = sortValue;
+        _settings.CategorySortBy = sortValue;
+        await DisplaySettingsService.SaveSettingsAsync(_settings);
+        _flattenedCategories = SortCategories(_flattenedCategories);
+        StateHasChanged();
+    }
+
+    private async Task OpenCategoryBrowser()
+    {
+        var parameters = new DialogParameters<CategoryBrowserDialog>
+        {
+            { x => x.CurrentCategoryId, _selectedCategoryId },
+            { x => x.AllowClear, true }
+        };
+
+        var options = new DialogOptions
+        {
+            MaxWidth = MaxWidth.Medium,
+            FullWidth = true,
+            CloseButton = true
+        };
+
+        var dialog = await DialogService.ShowAsync<CategoryBrowserDialog>("Browse Categories", parameters, options);
+        var result = await dialog.Result;
+
+        if (result?.Canceled != true && result?.Data is CategorySelection selection)
+        {
+            _selectedCategory = selection;
+            OnCategoryFilterChanged(selection.Id);
+        }
+        else if (result?.Canceled != true && result?.Data == null)
+        {
+            _selectedCategory = null;
+            OnCategoryFilterChanged(null);
+        }
+    }
+
+    private List<CategorySelection> SortCategories(List<CategorySelection> categories)
+    {
+        return _categorySortBy switch
+        {
+            "name_desc" => categories.OrderByDescending(c => c.Name).ToList(),
+            "modified_desc" => categories.OrderByDescending(c => c.LastModified).ToList(),
+            "created_desc" => categories.OrderByDescending(c => c.CreatedAt).ToList(),
+            _ => categories.OrderBy(c => c.Name).ToList()
+        };
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _isDisposed = true;
+        await Task.CompletedTask;
+    }
+}

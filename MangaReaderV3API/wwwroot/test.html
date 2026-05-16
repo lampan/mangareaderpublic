@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TypeScript Client Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1, h2 { color: #333; }
+        pre {
+            background-color: #f4f4f4;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        button {
+            padding: 10px 20px;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+        button:hover { background-color: #45a049; }
+    </style>
+</head>
+<body>
+    <h1>TypeScript Client Test</h1>
+    
+    <p>This is a simple test page to verify the TypeScript client is working properly.</p>
+    
+    <button id="loadClientBtn">Load TypeScript Client</button>
+    
+    <h2>Client Code</h2>
+    <pre id="clientCode">Loading...</pre>
+    
+    <h2>Client Methods</h2>
+    <pre id="clientMethods">Loading...</pre>
+    
+    <script>
+        document.getElementById('loadClientBtn').addEventListener('click', async () => {
+            try {
+                // Fetch the TypeScript client
+                const response = await fetch('/api/TypeScriptClient/download');
+                const clientCode = await response.text();
+                
+                // Display the code
+                document.getElementById('clientCode').textContent = clientCode;
+                
+                // Create a dynamic script element
+                const scriptElement = document.createElement('script');
+                scriptElement.type = 'module';
+                
+                // Create a blob with the TypeScript transpiled to JavaScript
+                const jsCode = `
+                    ${clientCode.replace(/export class/g, 'class')}
+                    
+                    // Export client instance
+                    window.client = new MangaReaderApiClient('');
+                    window.MangaReaderApiClient = MangaReaderApiClient;
+                    window.clientLoaded();
+                `;
+                
+                const blob = new Blob([jsCode], { type: 'application/javascript' });
+                scriptElement.src = URL.createObjectURL(blob);
+                
+                // Add callback
+                window.clientLoaded = function() {
+                    const client = window.client;
+                    const clientPrototype = Object.getPrototypeOf(client);
+                    const methods = Object.getOwnPropertyNames(clientPrototype)
+                        .filter(name => typeof clientPrototype[name] === 'function' && name !== 'constructor');
+                    
+                    document.getElementById('clientMethods').textContent = 
+                        methods.length > 0 ? methods.join('\n') : 'No methods found in client';
+                };
+                
+                document.head.appendChild(scriptElement);
+            } catch (error) {
+                document.getElementById('clientCode').textContent = `Error: ${error.message}`;
+                document.getElementById('clientMethods').textContent = 'Failed to load client';
+            }
+        });
+    </script>
+</body>
+</html> 

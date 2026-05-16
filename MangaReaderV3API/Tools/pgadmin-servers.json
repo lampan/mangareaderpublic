@@ -1,0 +1,14 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "MangaReader Database",
+      "Group": "Servers",
+      "Host": "mangareader-postgres",
+      "Port": 5432,
+      "MaintenanceDB": "mangareader",
+      "Username": "mangauser",
+      "SSLMode": "prefer",
+      "Password": "mangapassword"
+    }
+  }
+} 

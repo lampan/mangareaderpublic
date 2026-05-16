@@ -1,0 +1,162 @@
+@model MangaReaderV3Web.Htmx.Pages.Manga.IndexModel
+
+@{
+    var current = Model.Result.PageNumber;
+    var total = Model.Result.TotalPages;
+
+    // Build page number list with a compact sliding window.
+    var pages = new List<int?>();
+    if (total <= 8)
+    {
+        for (var i = 1; i <= total; i++)
+            pages.Add(i);
+    }
+    else if (current <= 4)
+    {
+        for (var i = 1; i <= 6; i++)
+            pages.Add(i);
+        pages.Add(null);
+        pages.Add(total);
+    }
+    else if (current >= total - 3)
+    {
+        pages.Add(1);
+        pages.Add(null);
+        for (var i = total - 5; i <= total; i++)
+            pages.Add(i);
+    }
+    else
+    {
+        pages.Add(1);
+        pages.Add(null);
+        pages.Add(current - 1);
+        pages.Add(current);
+        pages.Add(current + 1);
+        pages.Add(null);
+        pages.Add(total);
+    }
+
+    string PageUrl(int pageNum) => Url.Page("/Manga/Index", new {
+        search = Model.Search,
+        sortBy = Model.SortParam,
+        pageNumber = pageNum,
+        pageSize = Model.PageSize,
+        thumbScale = Model.ThumbScale,
+        gridGap = Model.GridGap,
+        cardWidth = Model.CardWidth,
+        categoryId = Model.CategoryId,
+        catSort = Model.CatSort
+    })!;
+}
+
+<div class="flex justify-center my-4">
+    <div class="join">
+        <!-- First page -->
+        @if (current > 1)
+        {
+            <button class="join-item btn btn-sm"
+                    type="button"
+                    hx-get="@PageUrl(1)"
+                    hx-target="#manga-results-content"
+                    hx-select="#manga-results-content"
+                    hx-push-url="true"
+                    title="First page">
+                <span class="material-icons text-sm">first_page</span>
+            </button>
+        }
+        else
+        {
+            <button class="join-item btn btn-sm btn-disabled" type="button" title="First page">
+                <span class="material-icons text-sm">first_page</span>
+            </button>
+        }
+
+        <!-- Previous page -->
+        @if (current > 1)
+        {
+            <button class="join-item btn btn-sm"
+                    type="button"
+                    hx-get="@PageUrl(current - 1)"
+                    hx-target="#manga-results-content"
+                    hx-select="#manga-results-content"
+                    hx-push-url="true"
+                    title="Previous page">
+                <span class="material-icons text-sm">chevron_left</span>
+            </button>
+        }
+        else
+        {
+            <button class="join-item btn btn-sm btn-disabled" type="button" title="Previous page">
+                <span class="material-icons text-sm">chevron_left</span>
+            </button>
+        }
+
+        <!-- Page numbers -->
+        @foreach (var p in pages)
+        {
+            if (p is null)
+            {
+                <span class="join-item btn btn-sm btn-disabled">...</span>
+            }
+            else
+            {
+                var pageNum = p.Value;
+                if (pageNum == current)
+                {
+                    <button class="join-item btn btn-sm btn-primary" type="button">@pageNum</button>
+                }
+                else
+                {
+                    <button class="join-item btn btn-sm"
+                            type="button"
+                            hx-get="@PageUrl(pageNum)"
+                            hx-target="#manga-results-content"
+                            hx-select="#manga-results-content"
+                            hx-push-url="true">
+                        @pageNum
+                    </button>
+                }
+            }
+        }
+
+        <!-- Next page -->
+        @if (current < total)
+        {
+            <button class="join-item btn btn-sm"
+                    type="button"
+                    hx-get="@PageUrl(current + 1)"
+                    hx-target="#manga-results-content"
+                    hx-select="#manga-results-content"
+                    hx-push-url="true"
+                    title="Next page">
+                <span class="material-icons text-sm">chevron_right</span>
+            </button>
+        }
+        else
+        {
+            <button class="join-item btn btn-sm btn-disabled" type="button" title="Next page">
+                <span class="material-icons text-sm">chevron_right</span>
+            </button>
+        }
+
+        <!-- Last page -->
+        @if (current < total)
+        {
+            <button class="join-item btn btn-sm"
+                    type="button"
+                    hx-get="@PageUrl(total)"
+                    hx-target="#manga-results-content"
+                    hx-select="#manga-results-content"
+                    hx-push-url="true"
+                    title="Last page">
+                <span class="material-icons text-sm">last_page</span>
+            </button>
+        }
+        else
+        {
+            <button class="join-item btn btn-sm btn-disabled" type="button" title="Last page">
+                <span class="material-icons text-sm">last_page</span>
+            </button>
+        }
+    </div>
+</div>

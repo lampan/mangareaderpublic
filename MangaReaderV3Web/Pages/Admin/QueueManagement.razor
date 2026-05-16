@@ -1,0 +1,513 @@
+@page "/admin/queues"
+@using System.Text.Json
+@using MangaReaderV3Web.Generated
+@using System.Net.Http.Json
+@inject HttpClient Http
+@inject IJobHistoryClient JobHistoryClient
+@inject ISnackbar Snackbar
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Queue Management</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudText Typo="Typo.h3" Class="mb-4">Queue Management</MudText>
+
+    <MudTabs Elevation="2" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-6">
+        <MudTabPanel Text="Active Queues">
+            <!-- Controls -->
+            <MudPaper Class="pa-4 mb-4" Elevation="0">
+                <MudStack Row="true" Spacing="4" AlignItems="AlignItems.Center">
+                    <MudText Typo="Typo.h6">Bus Control:</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Success"
+                        StartIcon="@Icons.Material.Filled.PlayArrow" OnClick="StartBus">Start Bus</MudButton>
+                    <MudButton Variant="Variant.Filled" Color="Color.Error" StartIcon="@Icons.Material.Filled.Stop"
+                        OnClick="StopBus">Stop Bus</MudButton>
+                    <MudSpacer />
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" OnClick="LoadQueues" Color="Color.Primary" />
+                </MudStack>
+            </MudPaper>
+
+            <MudTable Items="@queues" Dense="true" Hover="true" Striped="true" Loading="@isLoading" SortLabel="Sort By">
+                <HeaderContent>
+                    <MudTh>
+                        <MudTableSortLabel SortBy="new Func<QueueInfo, object>(x => x.Name)">Name</MudTableSortLabel>
+                    </MudTh>
+                    <MudTh>
+                        <MudTableSortLabel SortBy="new Func<QueueInfo, object>(x => x.State)">State</MudTableSortLabel>
+                    </MudTh>
+                    <MudTh>
+                        <MudTableSortLabel InitialDirection="SortDirection.Descending"
+                            SortBy="new Func<QueueInfo, object>(x => x.Messages)">Total Messages</MudTableSortLabel>
+                    </MudTh>
+                    <MudTh>
+                        <MudTableSortLabel SortBy="new Func<QueueInfo, object>(x => x.Messages_Ready)">Ready
+                        </MudTableSortLabel>
+                    </MudTh>
+                    <MudTh>
+                        <MudTableSortLabel SortBy="new Func<QueueInfo, object>(x => x.Messages_Unacknowledged)">Unacked
+                        </MudTableSortLabel>
+                    </MudTh>
+                    <MudTh>
+                        <MudTableSortLabel SortBy="new Func<QueueInfo, object>(x => x.Consumers)">Consumers
+                        </MudTableSortLabel>
+                    </MudTh>
+                    <MudTh>Incoming Rate</MudTh>
+                    <MudTh>Delivery Rate</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Name">@context.Name</MudTd>
+                    <MudTd DataLabel="State">
+                        <MudChip T="string" Color="@(context.State == "running" ? Color.Success : Color.Warning)"
+                            Size="Size.Small">@context.State</MudChip>
+                    </MudTd>
+                    <MudTd DataLabel="Total Messages">@context.Messages</MudTd>
+                    <MudTd DataLabel="Ready">
+                        <MudText Color="@(context.Messages_Ready > 1000 ? Color.Warning : Color.Inherit)">
+                            @context.Messages_Ready</MudText>
+                    </MudTd>
+                    <MudTd DataLabel="Unacked">@context.Messages_Unacknowledged</MudTd>
+                    <MudTd DataLabel="Consumers">@context.Consumers</MudTd>
+                    <MudTd DataLabel="Incoming Rate">
+                        @if (context.Message_Stats?.Publish_Details != null)
+                        {
+                            <span>@context.Message_Stats.Publish_Details.Rate.ToString("F2")/s</span>
+                        }
+                        else
+                        {
+                            <span>0.00/s</span>
+                        }
+                    </MudTd>
+                    <MudTd DataLabel="Delivery Rate">
+                        @if (context.Message_Stats?.Deliver_Get_Details != null)
+                        {
+                            <span>@context.Message_Stats.Deliver_Get_Details.Rate.ToString("F2")/s</span>
+                        }
+                        else
+                        {
+                            <span>0.00/s</span>
+                        }
+                    </MudTd>
+                </RowTemplate>
+                <PagerContent>
+                    <MudTablePager />
+                </PagerContent>
+            </MudTable>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Pending Jobs">
+            <MudStack Row="true" Class="mb-4">
+                <MudText Typo="Typo.h6">Pending & Stale Jobs</MudText>
+                <MudSpacer />
+                <MudButton Variant="Variant.Filled" Color="Color.Warning" OnClick="PurgeStaleJobs"
+                    StartIcon="@Icons.Material.Filled.DeleteSweep">Purge Stale</MudButton>
+                <MudIconButton Icon="@Icons.Material.Filled.Refresh" OnClick="LoadPendingJobs" Color="Color.Primary" />
+            </MudStack>
+
+            <MudDataGrid T="PendingJobDto" Items="@_pendingJobs" Filterable="true" SortMode="SortMode.Multiple"
+                Groupable="true" Loading="@_loadingPendingJobs">
+                <Columns>
+                    <PropertyColumn Property="x => x.JobType" Title="Type" Grouping="true" />
+                    <PropertyColumn Property="x => x.ReferenceId" Title="Reference ID" />
+                    <PropertyColumn Property="x => x.Status" Title="Status">
+                        <CellTemplate>
+                            <MudChip T="string" Color="@GetPendingJobStatusColor(context.Item.Status)"
+                                Size="Size.Small">@context.Item.Status</MudChip>
+                        </CellTemplate>
+                    </PropertyColumn>
+                    <PropertyColumn Property="x => x.CreatedAt" Title="Created">
+                        <CellTemplate>
+                            @context.Item.CreatedAt.ToLocalTime().ToString("g")
+                        </CellTemplate>
+                    </PropertyColumn>
+                    <PropertyColumn Property="x => x.LastUpdated" Title="Updated">
+                        <CellTemplate>
+                            @context.Item.LastUpdated.ToLocalTime().ToString("g")
+                        </CellTemplate>
+                    </PropertyColumn>
+                    <PropertyColumn Property="x => x.RetryCount" Title="Retries" />
+                    <TemplateColumn Title="Actions">
+                        <CellTemplate>
+                            <MudStack Row="true" Spacing="2">
+                                <MudTooltip Text="Retry Job">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Replay" Size="Size.Small"
+                                        Color="Color.Primary" OnClick="@(() => RetryJob(context.Item))" />
+                                </MudTooltip>
+                                <MudTooltip Text="Cancel Job">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small"
+                                        Color="Color.Error" OnClick="@(() => CancelJob(context.Item))" />
+                                </MudTooltip>
+                            </MudStack>
+                        </CellTemplate>
+                    </TemplateColumn>
+                </Columns>
+                <PagerContent>
+                    <MudDataGridPager T="PendingJobDto" />
+                </PagerContent>
+            </MudDataGrid>
+        </MudTabPanel>
+
+        <MudTabPanel Text="Job History">
+            <!-- Filter bar -->
+            <MudPaper Class="pa-4 mb-4" Elevation="0">
+                <MudStack Row="true" Spacing="3" AlignItems="AlignItems.Center">
+                    <MudTextField @bind-Value="_historySearchText" Placeholder="Search manga, details, job name..."
+                        Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                        IconSize="Size.Medium" Class="mt-0" Style="max-width: 300px;"
+                        OnKeyDown="OnHistorySearchKeyDown" Immediate="true" />
+                    <MudSelect T="string" @bind-Value="_historyStatusFilter" Placeholder="Status" Clearable="true"
+                        Style="max-width: 160px;" Class="mt-0" Margin="Margin.Dense">
+                        <MudSelectItem Value="@("Started")">Started</MudSelectItem>
+                        <MudSelectItem Value="@("Completed")">Completed</MudSelectItem>
+                        <MudSelectItem Value="@("Failed")">Failed</MudSelectItem>
+                    </MudSelect>
+                    <MudSelect T="string" @bind-Value="_historyJobTypeFilter" Placeholder="Job Type" Clearable="true"
+                        Style="max-width: 220px;" Class="mt-0" Margin="Margin.Dense">
+                        <MudSelectItem Value="@("ProcessMangaFile")">File Processing</MudSelectItem>
+                        <MudSelectItem Value="@("ProcessMangaMetadata")">Metadata Extraction</MudSelectItem>
+                        <MudSelectItem Value="@("ProcessMangaThumbnail")">Thumbnail Generation</MudSelectItem>
+                        <MudSelectItem Value="@("ScanDirectory")">Directory Scan</MudSelectItem>
+                        <MudSelectItem Value="@("ProcessMangaBatch")">Batch Processing</MudSelectItem>
+                        <MudSelectItem Value="@("MangaProcessed")">Manga Processed</MudSelectItem>
+                        <MudSelectItem Value="@("RunHealthCheck")">Health Check</MudSelectItem>
+                        <MudSelectItem Value="@("CleanOrphanedManga")">Orphan Cleanup</MudSelectItem>
+                        <MudSelectItem Value="@("RepairCategories")">Category Repair</MudSelectItem>
+                        <MudSelectItem Value="@("RepairThumbnails")">Thumbnail Repair</MudSelectItem>
+                        <MudSelectItem Value="@("ProcessFileDeleted")">File Deleted</MudSelectItem>
+                        <MudSelectItem Value="@("BulkDeleteManga")">Bulk Delete Manga</MudSelectItem>
+                        <MudSelectItem Value="@("BulkDeleteCategories")">Bulk Delete Categories</MudSelectItem>
+                    </MudSelect>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ApplyHistoryFilters"
+                        StartIcon="@Icons.Material.Filled.Search" Size="Size.Medium">Apply</MudButton>
+                    @if (HasActiveFilters)
+                    {
+                        <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="ClearHistoryFilters"
+                            StartIcon="@Icons.Material.Filled.Clear" Size="Size.Medium">Clear</MudButton>
+                    }
+                    <MudSpacer />
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">@_historyTotalCount.ToString("N0") total</MudText>
+                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" OnClick="LoadHistory" Color="Color.Primary" />
+                </MudStack>
+            </MudPaper>
+
+            <MudDataGrid T="JobHistory" Items="@_history" Loading="@_loadingHistory" Dense="true" Hover="true">
+                <Columns>
+                    <PropertyColumn Property="x => x.JobType" Title="Type">
+                        <CellTemplate>@GetJobTypeLabel(context.Item.JobType)</CellTemplate>
+                    </PropertyColumn>
+                    <PropertyColumn Property="x => x.ReferenceName" Title="Manga / Reference" />
+                    <PropertyColumn Property="x => x.JobName" Title="Job Name" />
+                    <PropertyColumn Property="x => x.Status" Title="Status">
+                        <CellTemplate>
+                            <MudChip T="string" Color="@GetStatusColor(context.Item.Status)" Size="Size.Small">
+                                @context.Item.Status</MudChip>
+                        </CellTemplate>
+                    </PropertyColumn>
+                    <PropertyColumn Property="x => x.StartedAt" Title="Started">
+                        <CellTemplate>
+                            @context.Item.StartedAt.ToLocalTime().ToString("g")
+                        </CellTemplate>
+                    </PropertyColumn>
+                    <PropertyColumn Property="x => x.DurationMs" Title="Duration (ms)" />
+                    <PropertyColumn Property="x => x.Details" Title="Details" />
+                </Columns>
+            </MudDataGrid>
+
+            <!-- Pagination -->
+            @if (_historyTotalPages > 1)
+            {
+                <div class="d-flex justify-center align-center mt-4 gap-3">
+                    <MudSelect T="int" Value="_historyPageSize" ValueChanged="OnHistoryPageSizeChanged"
+                        Style="max-width: 100px;" Margin="Margin.Dense" Label="Per page">
+                        <MudSelectItem Value="25">25</MudSelectItem>
+                        <MudSelectItem Value="50">50</MudSelectItem>
+                        <MudSelectItem Value="100">100</MudSelectItem>
+                    </MudSelect>
+                    <MudPagination Count="@_historyTotalPages" Selected="@_historyPageNumber"
+                        SelectedChanged="OnHistoryPageChanged" Color="Color.Primary" BoundaryCount="1"
+                        MiddleCount="3" />
+                </div>
+            }
+        </MudTabPanel>
+    </MudTabs>
+
+</MudContainer>
+
+@code {
+    [Inject] private IQueueManagementClient QueueClient { get; set; } = default!;
+
+    private List<QueueInfo> queues = new();
+    private List<JobHistory> _history = new();
+    private List<PendingJobDto> _pendingJobs = new();
+    private bool isLoading = false;
+    private bool _loadingPendingJobs = false;
+    private bool _loadingHistory = false;
+    private Timer? autoRefreshTimer;
+
+    // Job History filter state
+    private string _historySearchText = "";
+    private string? _historyStatusFilter;
+    private string? _historyJobTypeFilter;
+    private int _historyPageNumber = 1;
+    private int _historyPageSize = 50;
+    private int _historyTotalCount;
+    private int _historyTotalPages;
+
+    private bool HasActiveFilters => !string.IsNullOrWhiteSpace(_historySearchText)
+        || !string.IsNullOrEmpty(_historyStatusFilter)
+        || !string.IsNullOrEmpty(_historyJobTypeFilter);
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Only load data and start timer if user is admin
+        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var isAdmin = authState.User.IsInRole("Admin");
+
+        if (!isAdmin) return;
+
+        await LoadQueues();
+        await LoadHistory();
+        await LoadPendingJobs();
+        // Auto-refresh every 5 seconds
+        autoRefreshTimer = new Timer(async _ =>
+        {
+            await InvokeAsync(LoadQueues);
+            await InvokeAsync(LoadHistory);
+            await InvokeAsync(LoadPendingJobs);
+        }, null, 5000, 5000);
+    }
+
+    public void Dispose()
+    {
+        autoRefreshTimer?.Dispose();
+    }
+
+    private async Task LoadHistory()
+    {
+        try
+        {
+            _loadingHistory = true;
+            var request = new JobHistoryFilterRequest
+            {
+                SearchText = string.IsNullOrWhiteSpace(_historySearchText) ? null : _historySearchText,
+                Status = _historyStatusFilter,
+                JobType = _historyJobTypeFilter,
+                PageNumber = _historyPageNumber,
+                PageSize = _historyPageSize,
+                Descending = true,
+                SortBy = "startedAt"
+            };
+            var result = await JobHistoryClient.SearchHistoryAsync(request);
+            _history = result.Items.ToList();
+            _historyTotalCount = result.TotalCount;
+            _historyTotalPages = result.TotalPages;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading history: {ex.Message}");
+        }
+        finally
+        {
+            _loadingHistory = false;
+        }
+    }
+
+    private async Task ApplyHistoryFilters()
+    {
+        _historyPageNumber = 1;
+        await LoadHistory();
+    }
+
+    private async Task ClearHistoryFilters()
+    {
+        _historySearchText = "";
+        _historyStatusFilter = null;
+        _historyJobTypeFilter = null;
+        _historyPageNumber = 1;
+        await LoadHistory();
+    }
+
+    private async Task OnHistorySearchKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+            await ApplyHistoryFilters();
+    }
+
+    private async Task OnHistoryPageChanged(int page)
+    {
+        _historyPageNumber = page;
+        await LoadHistory();
+    }
+
+    private async Task OnHistoryPageSizeChanged(int pageSize)
+    {
+        _historyPageSize = pageSize;
+        _historyPageNumber = 1;
+        await LoadHistory();
+    }
+
+    private async Task LoadPendingJobs()
+    {
+        try
+        {
+            _loadingPendingJobs = true;
+            var result = await QueueClient.GetPendingJobsAsync();
+            _pendingJobs = result.ToList();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading pending jobs: {ex.Message}");
+        }
+        finally
+        {
+            _loadingPendingJobs = false;
+        }
+    }
+
+    private async Task PurgeStaleJobs()
+    {
+        try
+        {
+            await QueueClient.PurgeStaleJobsAsync();
+            Snackbar.Add("Purged stale jobs", Severity.Success);
+            await LoadPendingJobs();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error purging jobs: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task RetryJob(PendingJobDto job)
+    {
+        try
+        {
+            await QueueClient.RetryJobAsync(job.Id);
+            Snackbar.Add($"Retried job {job.Id}", Severity.Success);
+            await LoadPendingJobs();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error retrying job: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task CancelJob(PendingJobDto job)
+    {
+        try
+        {
+            await QueueClient.CancelJobAsync(job.Id);
+            Snackbar.Add($"Cancelled job {job.Id}", Severity.Success);
+            await LoadPendingJobs();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error cancelling job: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private Color GetStatusColor(string status) => status switch
+    {
+        "Started" => Color.Info,
+        "Completed" => Color.Success,
+        "Failed" => Color.Error,
+        _ => Color.Default
+    };
+
+    private static readonly Dictionary<string, string> JobTypeLabels = new()
+    {
+        ["ProcessMangaFile"] = "File Processing",
+        ["ProcessMangaMetadata"] = "Metadata Extraction",
+        ["ProcessMangaThumbnail"] = "Thumbnail Generation",
+        ["ScanDirectory"] = "Directory Scan",
+        ["ProcessMangaBatch"] = "Batch Processing",
+        ["MangaProcessed"] = "Manga Processed",
+        ["ProcessFileDeleted"] = "File Deleted",
+        ["RunHealthCheck"] = "Health Check",
+        ["CleanOrphanedManga"] = "Orphan Cleanup",
+        ["RepairCategories"] = "Category Repair",
+        ["RepairThumbnails"] = "Thumbnail Repair",
+        ["BulkDeleteManga"] = "Bulk Delete Manga",
+        ["BulkDeleteCategories"] = "Bulk Delete Categories",
+        ["CreateBackup"] = "Create Backup",
+        ["RestoreBackup"] = "Restore Backup",
+        ["ImportOldBackup"] = "Import Old Backup",
+    };
+
+    private static string GetJobTypeLabel(string? jobType) =>
+        jobType != null && JobTypeLabels.TryGetValue(jobType, out var label) ? label : jobType ?? "Unknown";
+
+    private Color GetPendingJobStatusColor(string status) => status switch
+    {
+        "Queued" => Color.Info,
+        "Running" => Color.Primary,
+        "Stale" => Color.Warning,
+        _ => Color.Default
+    };
+
+    private async Task LoadQueues()
+    {
+        // Avoid concurrent loads
+        if (isLoading && queues.Count == 0) return;
+
+        try
+        {
+            queues = await Http.GetFromJsonAsync<List<QueueInfo>>("api/admin/queues") ?? new List<QueueInfo>();
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            // Don't spam snackbar on auto-refresh failure
+            Console.WriteLine($"Error loading queues: {ex.Message}");
+        }
+    }
+
+    private async Task StartBus()
+    {
+        try
+        {
+            var res = await Http.PostAsync("api/admin/queues/start", null);
+            if (res.IsSuccessStatusCode) Snackbar.Add("Bus started", Severity.Success);
+            else Snackbar.Add("Failed to start bus", Severity.Error);
+        }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    private async Task StopBus()
+    {
+        try
+        {
+            var res = await Http.PostAsync("api/admin/queues/stop", null);
+            if (res.IsSuccessStatusCode) Snackbar.Add("Bus stopped", Severity.Success);
+            else Snackbar.Add("Failed to stop bus", Severity.Error);
+        }
+        catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+    }
+
+    // DTOs matching the API response
+    public class QueueInfo
+    {
+        public string Name { get; set; } = string.Empty;
+        public int Messages { get; set; }
+        public int Messages_Ready { get; set; }
+        public int Messages_Unacknowledged { get; set; }
+        public int Consumers { get; set; }
+        public string State { get; set; } = string.Empty;
+        public MessageStats? Message_Stats { get; set; }
+    }
+
+    public class MessageStats
+    {
+        public RateDetail? Publish_Details { get; set; }
+        public RateDetail? Deliver_Get_Details { get; set; }
+    }
+
+    public class RateDetail
+    {
+        public double Rate { get; set; }
+    }
+}

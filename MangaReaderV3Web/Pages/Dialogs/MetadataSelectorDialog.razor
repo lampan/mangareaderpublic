@@ -1,0 +1,145 @@
+@using MangaReaderV3Web.Generated
+@using MudBlazor
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <MudTextField @bind-Value="_searchQuery" Label="Search Query" Variant="Variant.Outlined"
+            Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" OnAdornmentClick="PerformSearch"
+            OnKeyDown="@(e => { if (e.Key == "Enter") PerformSearch(); })" Class="mb-4" 
+            Immediate="true"
+            data-testid="metadata-search-input" />
+
+        @if (_isLoading)
+        {
+            <div class="d-flex justify-content-center my-4">
+                <MudProgressCircular Indeterminate="true" Color="Color.Primary" />
+            </div>
+        }
+        else if (_searchResults != null && _searchResults.Any())
+        {
+            <MudList T="MangaMetadataResult">
+                @foreach (var result in _searchResults)
+                {
+                    <MudListItem OnClick="@(() => SelectResult(result))" data-testid="metadata-result-item">
+                        <MudGrid>
+                            <MudItem xs="2">
+                                @if (!string.IsNullOrEmpty(result.ImageUrl))
+                                {
+                                    <MudImage Src="@result.ImageUrl" Alt="@result.Title" Height="80" ObjectFit="ObjectFit.Cover"
+                                        Class="rounded" />
+                                }
+                                else
+                                {
+                                    <MudIcon Icon="@Icons.Material.Filled.ImageNotSupported" Size="Size.Large" />
+                                }
+                            </MudItem>
+                            <MudItem xs="10">
+                                <MudText Typo="Typo.subtitle1"><b>@result.Title</b></MudText>
+                                @if (!string.IsNullOrEmpty(result.OriginalTitle))
+                                {
+                                    <MudText Typo="Typo.caption" Class="d-block text-muted">@result.OriginalTitle</MudText>
+                                }
+                                <MudText Typo="Typo.body2">@result.Description?.Substring(0, Math.Min(result.Description.Length,
+                            150))...</MudText>
+                                <div class="d-flex gap-2 mt-1">
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">
+                                        @result.Source</MudChip>
+                                    <MudChip T="string" Size="Size.Small" Color="@GetScoreColor(result.Score)"
+                                        Variant="Variant.Filled">Score: @result.Score.ToString("P0")</MudChip>
+                                </div>
+                            </MudItem>
+                        </MudGrid>
+                    </MudListItem>
+                    <MudDivider />
+                }
+            </MudList>
+        }
+        else if (_hasSearched)
+        {
+            <MudAlert Severity="Severity.Info">No results found.</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public string InitialQuery { get; set; } = string.Empty;
+    [Parameter] public List<MangaMetadataResult> InitialResults { get; set; } = new();
+
+    [Inject] public IMangaClient Client { get; set; } = default!;
+
+    private string _searchQuery = "";
+    private List<MangaMetadataResult> _searchResults = new();
+    private bool _isLoading = false;
+    private bool _hasSearched = false;
+
+    protected override void OnInitialized()
+    {
+        _searchQuery = InitialQuery;
+        if (InitialResults != null && InitialResults.Any())
+        {
+            _searchResults = InitialResults;
+            _hasSearched = true;
+        }
+        else if (!string.IsNullOrWhiteSpace(_searchQuery))
+        {
+            // Auto-search on open if no initial results but query exists
+            _ = PerformSearch();
+        }
+    }
+
+    private async Task PerformSearch()
+    {
+        if (string.IsNullOrWhiteSpace(_searchQuery)) return;
+
+        _isLoading = true;
+        _hasSearched = true;
+        StateHasChanged();
+
+        try
+        {
+            // Note: This method will be generated shortly. Using it proactively.
+            // If it doesn't compile yet, that's expected until client regen is done.
+            // We assume the method signature: SearchMetadataAsync(int id, string query)
+            // Wait, we need the Manga ID to call the endpoint specific to the manga?
+            // "POST /api/manga/{id}/metadata/search"
+            // Yes. So we need to pass the MangaId to this dialog.
+
+            // Correction: The dialog should probably receive the SEARCH FUNCTION or the MangaId.
+            // Let's add MangaId parameter.
+
+            var results = await Client.SearchMetadataAsync(_mangaId, _searchQuery);
+            _searchResults = results.ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Search failed: {ex.Message}", Severity.Error);
+            _searchResults.Clear();
+        }
+        finally
+        {
+            _isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void SelectResult(MangaMetadataResult result)
+    {
+        MudDialog.Close(DialogResult.Ok(result));
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private Color GetScoreColor(double score)
+    {
+        if (score >= 0.9) return Color.Success;
+        if (score >= 0.7) return Color.Warning;
+        return Color.Error;
+    }
+
+    [Parameter] public int _mangaId { get; set; }
+}

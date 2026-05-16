@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <!-- Background -->
+  <rect width="800" height="600" fill="#f8f9fa" rx="10" ry="10" />
+  
+  <!-- Title -->
+  <text x="400" y="30" font-family="Arial" font-size="22" text-anchor="middle" font-weight="bold">Manga File Processing Pipeline</text>
+  
+  <!-- Process Steps -->
+  <!-- Step 1 -->
+  <rect x="50" y="80" width="700" height="70" fill="#ffffff" rx="5" ry="5" stroke="#17a2b8" stroke-width="2" />
+  <text x="400" y="110" font-family="Arial" font-size="16" text-anchor="middle" font-weight="bold">File Detection</text>
+  <text x="400" y="130" font-family="Arial" font-size="12" text-anchor="middle">Detect manga file (.cbz, .zip, .cbr, .rar, .pdf) in monitored directory</text>
+  
+  <!-- Step 2 -->
+  <rect x="50" y="170" width="700" height="70" fill="#ffffff" rx="5" ry="5" stroke="#17a2b8" stroke-width="2" />
+  <text x="400" y="200" font-family="Arial" font-size="16" text-anchor="middle" font-weight="bold">Hash Calculation</text>
+  <text x="400" y="220" font-family="Arial" font-size="12" text-anchor="middle">Generate unique file hash using MD5 algorithm for deduplication</text>
+  
+  <!-- Step 3 -->
+  <rect x="50" y="260" width="700" height="70" fill="#ffffff" rx="5" ry="5" stroke="#17a2b8" stroke-width="2" />
+  <text x="400" y="290" font-family="Arial" font-size="16" text-anchor="middle" font-weight="bold">Metadata Extraction</text>
+  <text x="400" y="310" font-family="Arial" font-size="12" text-anchor="middle">Extract metadata from filename patterns and embedded files (.yaml, .json)</text>
+  
+  <!-- Step 4 -->
+  <rect x="50" y="350" width="700" height="70" fill="#ffffff" rx="5" ry="5" stroke="#17a2b8" stroke-width="2" />
+  <text x="400" y="380" font-family="Arial" font-size="16" text-anchor="middle" font-weight="bold">Thumbnail Generation</text>
+  <text x="400" y="400" font-family="Arial" font-size="12" text-anchor="middle">Create thumbnails for manga preview and individual pages</text>
+  
+  <!-- Step 5 -->
+  <rect x="50" y="440" width="700" height="70" fill="#ffffff" rx="5" ry="5" stroke="#17a2b8" stroke-width="2" />
+  <text x="400" y="470" font-family="Arial" font-size="16" text-anchor="middle" font-weight="bold">Database Persistence</text>
+  <text x="400" y="490" font-family="Arial" font-size="12" text-anchor="middle">Store manga data, metadata, relationships, and file paths in database</text>
+  
+  <!-- Connecting Arrows -->
+  <line x1="400" y1="150" x2="400" y2="170" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="400" y1="240" x2="400" y2="260" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="400" y1="330" x2="400" y2="350" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="400" y1="420" x2="400" y2="440" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Processing Components Box -->
+  <rect x="50" y="530" width="700" height="50" fill="#e2f0d9" rx="5" ry="5" stroke="#70ad47" stroke-width="1" />
+  <text x="400" y="560" font-family="Arial" font-size="14" text-anchor="middle" font-weight="bold">Key Components:</text>
+  <text x="120" y="560" font-family="Arial" font-size="12" text-anchor="middle">MangaFileScanner</text>
+  <text x="270" y="560" font-family="Arial" font-size="12" text-anchor="middle">FileProcessingService</text>
+  <text x="430" y="560" font-family="Arial" font-size="12" text-anchor="middle">MangaMetadataReader</text>
+  <text x="580" y="560" font-family="Arial" font-size="12" text-anchor="middle">FileProcessingHelper</text>
+  <text x="720" y="560" font-family="Arial" font-size="12" text-anchor="middle">MangaRepository</text>
+  
+  <!-- Arrow Definition -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#333" />
+    </marker>
+  </defs>
+</svg>

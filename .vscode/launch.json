@@ -1,0 +1,104 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug API (Dev Env)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build API and start Dev Infra",
+            "postDebugTask": "Stop Dev Infra",
+            "program": "${workspaceFolder}/MangaReaderV3API/bin/Debug/net9.0/MangaReaderV3API.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/MangaReaderV3API",
+            "stopAtEntry": false,
+            "serverReadyAction": {
+                "action": "openExternally",
+                "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+            },
+            "envFile": "${workspaceFolder}/.env.dev",
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development"
+            },
+            "sourceFileMap": {
+                "/Views": "${workspaceFolder}/Views"
+            }
+        },
+        {
+            "name": "Debug API (Live Env)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build API",
+            "program": "${workspaceFolder}/MangaReaderV3API/bin/Debug/net9.0/MangaReaderV3API.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/MangaReaderV3API",
+            "stopAtEntry": false,
+            "serverReadyAction": {
+                "action": "openExternally",
+                "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+            },
+            "envFile": "${workspaceFolder}/.env",
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development"
+            },
+            "sourceFileMap": {
+                "/Views": "${workspaceFolder}/Views"
+            }
+        },
+        {
+            "name": "Debug HTMX Frontend",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build HTMX Frontend",
+            "program": "${workspaceFolder}/MangaReaderV3Web.Htmx/bin/Debug/net9.0/MangaReaderV3Web.Htmx.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/MangaReaderV3Web.Htmx",
+            "stopAtEntry": false,
+            "serverReadyAction": {
+                "action": "openExternally",
+                "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+            },
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development",
+                "ASPNETCORE_URLS": "http://localhost:5203",
+                "ApiBaseUrl": "http://localhost:5000"
+            }
+        },
+        {
+            "name": "Debug Blazor Web App",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build Blazor Web App",
+            "program": "${workspaceFolder}/MangaReaderV3Web.BlazorApp/bin/Debug/net9.0/MangaReaderV3Web.BlazorApp.dll",
+            "args": [],
+            "cwd": "${workspaceFolder}/MangaReaderV3Web.BlazorApp",
+            "stopAtEntry": false,
+            "serverReadyAction": {
+                "action": "openExternally",
+                "pattern": "\\bNow listening on:\\s+(https?://\\S+)"
+            },
+            "env": {
+                "ASPNETCORE_ENVIRONMENT": "Development",
+                "ASPNETCORE_URLS": "http://localhost:5202",
+                "ApiBaseUrl": "http://localhost:5000"
+            }
+        },
+        {
+            "name": "Debug Blazor WASM",
+            "type": "blazorwasm",
+            "request": "launch",
+            "preLaunchTask": "build Blazor WASM Frontend",
+            "cwd": "${workspaceFolder}/MangaReaderV3Web",
+            "url": "https://localhost:5101"
+        }
+    ],
+    "compounds": [
+        {
+            "name": "Debug API (Dev Env) & HTMX",
+            "configurations": ["Debug API (Dev Env)", "Debug HTMX Frontend"]
+        },
+        {
+            "name": "Debug API (Live Env) & HTMX",
+            "configurations": ["Debug API (Live Env)", "Debug HTMX Frontend"]
+        }
+    ]
+}

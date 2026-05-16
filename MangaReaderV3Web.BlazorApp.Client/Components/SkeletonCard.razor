@@ -1,0 +1,37 @@
+@using System.Globalization
+@* Skeleton card that matches the manga card structure for loading states *@
+<div class="manga-card-wrapper">
+    <div class="manga-card skeleton-card" style="@($"aspect-ratio: 1 / {AspectRatio.ToString(CultureInfo.InvariantCulture)};")">
+        <div class="skeleton-image-container">
+            <MudSkeleton SkeletonType="SkeletonType.Rectangle"
+                         Width="100%" Height="100%"
+                         Animation="Animation.Wave" />
+        </div>
+        <div class="skeleton-overlay-bottom">
+            <MudSkeleton Width="80%" Height="16px" Class="mb-1" Animation="Animation.Wave" />
+            <MudSkeleton Width="50%" Height="12px" Animation="Animation.Wave" />
+        </div>
+    </div>
+    @if (ShowTags)
+    {
+        <div class="skeleton-tags-container">
+            <div class="skeleton-tags">
+                <MudSkeleton Width="60px" Height="20px" Animation="Animation.Wave" />
+                <MudSkeleton Width="50px" Height="20px" Animation="Animation.Wave" />
+                <MudSkeleton Width="70px" Height="20px" Animation="Animation.Wave" />
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// The aspect ratio for the card (height/width). Default matches manga card ratio.
+    /// </summary>
+    [Parameter] public double AspectRatio { get; set; } = 1.333;
+
+    /// <summary>
+    /// Whether to show skeleton tag placeholders below the card.
+    /// </summary>
+    [Parameter] public bool ShowTags { get; set; } = true;
+}

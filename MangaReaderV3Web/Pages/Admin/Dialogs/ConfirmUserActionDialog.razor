@@ -1,0 +1,60 @@
+@using Microsoft.AspNetCore.Authorization
+@using MudBlazor
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@Icons.Material.Filled.Warning" Color="@ConfirmColor" />
+            <MudText Typo="Typo.h6">@Title</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body1" Class="mb-4">@Message</MudText>
+
+        @if (ShowPermanentOption)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-4">
+                <MudCheckBox @bind-Value="_permanent" Color="Color.Error" Label="Permanently delete (cannot be undone)" data-testid="permanent-delete-checkbox" />
+            </MudAlert>
+            @if (_permanent)
+            {
+                <MudAlert Severity="Severity.Error">
+                    This will permanently delete the user and all their data including favorites, reading progress, and ratings.
+                    This action cannot be undone!
+                </MudAlert>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="@ConfirmColor" Variant="Variant.Filled" OnClick="Confirm" data-testid="confirm-action-btn">
+            @ConfirmText
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter]
+    public string Title { get; set; } = "Confirm Action";
+
+    [Parameter]
+    public string Message { get; set; } = "Are you sure?";
+
+    [Parameter]
+    public bool ShowPermanentOption { get; set; }
+
+    [Parameter]
+    public string ConfirmText { get; set; } = "Confirm";
+
+    [Parameter]
+    public Color ConfirmColor { get; set; } = Color.Primary;
+
+    private bool _permanent;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void Confirm() => MudDialog.Close(DialogResult.Ok(_permanent));
+}

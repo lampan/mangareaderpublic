@@ -1,0 +1,37 @@
+@MangaReaderV3API_HostAddress = http://localhost:5231
+
+GET {{MangaReaderV3API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
+
+# Get All Categories
+GET {{MangaReaderV3API_HostAddress}}/api/Manga/categories
+Accept: application/json
+
+###
+
+# Get Manga by Category (Recursive)
+# Replace {categoryId} with a valid category ID
+GET {{MangaReaderV3API_HostAddress}}/api/Manga/category/1
+Accept: application/json
+
+###
+
+# Search Manga
+GET {{MangaReaderV3API_HostAddress}}/api/Manga/search?term=romance
+Accept: application/json
+
+###
+
+# Advanced Search with Tags and Categories
+POST {{MangaReaderV3API_HostAddress}}/api/Manga/search/advanced
+Content-Type: application/json
+
+{
+  "term": "romance",
+  "pageNumber": 1,
+  "pageSize": 20,
+  "tagIds": [],
+  "categoryIds": [1]
+}

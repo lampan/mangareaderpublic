@@ -1,0 +1,446 @@
+@page "/admin/dashboard"
+@using MangaReaderV3Web.Generated
+@attribute [Authorize(Roles = "Admin")]
+@inject HttpClient Http
+@inject IMangaClient MangaClient
+@inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-8">
+    <MudText Typo="Typo.h3" GutterBottom="true" Class="mb-6">System Management Control Center</MudText>
+
+    <MudGrid>
+        @if (_health == null)
+        {
+            <MudItem xs="12">
+                <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+            </MudItem>
+        }
+        else
+        {
+            <!-- System Health Section -->
+            <MudItem xs="12" md="4">
+                <MudCard Elevation="4" Class="pa-4 rounded-lg">
+                    <MudCardHeader>
+                        <CardHeaderAvatar>
+                            <MudIcon Icon="@Icons.Material.Filled.Storage" Color="Color.Primary" Size="Size.Large" />
+                        </CardHeaderAvatar>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">PostgreSQL</MudText>
+                            <MudText Typo="Typo.body2" Color="@(GetHealthColor(_health.Database.Status))">
+                                @_health.Database.Status</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        <MudText Typo="Typo.body1">Latency: @_health.Database.LatencyMs ms</MudText>
+                    </MudCardContent>
+                </MudCard>
+            </MudItem>
+
+            <MudItem xs="12" md="4">
+                <MudCard Elevation="4" Class="pa-4 rounded-lg">
+                    <MudCardHeader>
+                        <CardHeaderAvatar>
+                            <MudIcon Icon="@Icons.Custom.Brands.GitHub" Color="Color.Secondary" Size="Size.Large" />
+                        </CardHeaderAvatar>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">Redis Cache</MudText>
+                            <MudText Typo="Typo.body2" Color="@(GetHealthColor(_health.Redis.Status))">@_health.Redis.Status
+                            </MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        <MudText Typo="Typo.body1">Memory Usage: @_health.Redis.MemoryUsage</MudText>
+                        <MudText Typo="Typo.body1">Latency: @_health.Redis.LatencyMs ms</MudText>
+                    </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Variant="Variant.Text" Color="Color.Error" OnClick="ClearCache">Clear All Cache
+                        </MudButton>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+
+            <MudItem xs="12" md="4">
+                <MudCard Elevation="4" Class="pa-4 rounded-lg">
+                    <MudCardHeader>
+                        <CardHeaderAvatar>
+                            <MudIcon Icon="@Icons.Material.Filled.Message" Color="Color.Tertiary" Size="Size.Large" />
+                        </CardHeaderAvatar>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">RabbitMQ (MassTransit)</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Success">Active</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        <MudText Typo="Typo.body1">Queues: 2</MudText>
+                        <MudText Typo="Typo.body1">Workers: Active</MudText>
+                    </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Variant="Variant.Text" Color="Color.Warning" OnClick="StopBus">Stop Workers</MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Success" OnClick="StartBus">Start Workers</MudButton>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+
+            <!-- Native Management Tools -->
+            <MudItem xs="12">
+                <MudText Typo="Typo.h5" Class="mt-6 mb-4">Infrastructure Power Tools</MudText>
+                <MudPaper Class="pa-4 d-flex gap-4">
+                    <MudButton Target="_blank" Href="@GetInfraUrl(8082)" Variant="Variant.Filled"
+                        StartIcon="@Icons.Material.Filled.Dashboard" Color="Color.Dark">RabbitMQ Management</MudButton>
+                    <MudButton Target="_blank" Href="@GetInfraUrl(8083)" Variant="Variant.Filled"
+                        StartIcon="@Icons.Material.Filled.Analytics" Color="Color.Info">RedisInsight Console</MudButton>
+                </MudPaper>
+            </MudItem>
+
+
+            <!-- Directory Watcher Section -->
+            <MudItem xs="12" md="6">
+                <MudCard Elevation="4" Class="pa-4 rounded-lg">
+                    <MudCardHeader>
+                        <CardHeaderAvatar>
+                            <MudIcon Icon="@Icons.Material.Filled.FolderOpen" Color="Color.Warning" Size="Size.Large" />
+                        </CardHeaderAvatar>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">Directory Watcher</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Manage watched folders</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        @if (_watchedDirectories == null)
+                        {
+                            <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                        }
+                        else if (_watchedDirectories.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2">No directories being watched.</MudText>
+                        }
+                        else
+                        {
+                            <MudText Typo="Typo.body2" Class="mb-2">Watching @_watchedDirectories.Count folder(s)</MudText>
+                            <MudList T="string" Dense="true" Class="mb-4" Style="max-height: 100px; overflow-y: auto;">
+                                @foreach (var dir in _watchedDirectories)
+                                {
+                                    <MudListItem Icon="@Icons.Material.Filled.Folder">
+                                        <MudText Typo="Typo.caption">@dir</MudText>
+                                    </MudListItem>
+                                }
+                            </MudList>
+                            
+                            <MudDivider Class="my-2"/>
+                            
+                            <div class="d-flex align-end gap-2">
+                                <MudNumericField @bind-Value="_scanIntervalMinutes" Label="Scan Interval (Minutes)" 
+                                    Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="1440" />
+                                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="UpdateScanInterval"
+                                    Disabled="@_updatingInterval" Size="Size.Small" Class="mb-1">
+                                    Update
+                                </MudButton>
+                            </div>
+                            
+                            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-1 d-block">
+                                Scan on Startup: @(_watcherOptions?.ScanOnStartup == true ? "Enabled" : "Disabled")
+                            </MudText>
+                        }
+                    </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Variant="Variant.Filled" Color="Color.Success" 
+                            OnClick="TriggerScan" Disabled="@_scanning"
+                            StartIcon="@Icons.Material.Filled.Refresh">
+                            @if (_scanning)
+                            {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                                <text>Scanning...</text>
+                            }
+                            else
+                            {
+                                <text>Scan All</text>
+                            }
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Primary" 
+                            OnClick="OpenAddDirectoryDialog"
+                            StartIcon="@Icons.Material.Filled.Add">Add Folder</MudButton>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+
+            <!-- Thumbnail Management Section -->
+            <MudItem xs="12" md="6">
+                <MudCard Elevation="4" Class="pa-4 rounded-lg">
+                    <MudCardHeader>
+                        <CardHeaderAvatar>
+                            <MudIcon Icon="@Icons.Material.Filled.Build" Color="Color.Warning" Size="Size.Large" />
+                        </CardHeaderAvatar>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">System Maintenance</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Health checks, repairs & cleanup</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        <MudText Typo="Typo.body2">Run health checks, repair thumbnails, clean orphans, and manage categories.</MudText>
+                    </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Variant="Variant.Filled" Color="Color.Warning"
+                            Href="/admin/maintenance"
+                            StartIcon="@Icons.Material.Filled.Build">
+                            Open Maintenance
+                        </MudButton>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+
+            <!-- Database Backup Section -->
+            <MudItem xs="12" md="6">
+                <MudCard Elevation="4" Class="pa-4 rounded-lg">
+                    <MudCardHeader>
+                        <CardHeaderAvatar>
+                            <MudIcon Icon="@Icons.Material.Filled.Backup" Color="Color.Success" Size="Size.Large" />
+                        </CardHeaderAvatar>
+                        <CardHeaderContent>
+                            <MudText Typo="Typo.h6">Database Backup</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary">Backup and restore your library</MudText>
+                        </CardHeaderContent>
+                    </MudCardHeader>
+                    <MudCardContent>
+                        <MudText Typo="Typo.body2">Create backups, restore from backups, or import from legacy formats.</MudText>
+                    </MudCardContent>
+                    <MudCardActions>
+                        <MudButton Variant="Variant.Filled" Color="Color.Success"
+                            Href="/admin/backup"
+                            StartIcon="@Icons.Material.Filled.Storage">
+                            Manage Backups
+                        </MudButton>
+                    </MudCardActions>
+                </MudCard>
+            </MudItem>
+        }
+    </MudGrid>
+</MudContainer>
+
+<!-- Add Directory Dialog -->
+<MudDialog @bind-Visible="_addDirectoryDialogOpen">
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.CreateNewFolder" Class="mr-2" />
+            Add Watch Directory
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_newDirectoryPath" Label="Directory Path" 
+            Placeholder="e.g., /manga or C:\Manga"
+            Variant="Variant.Outlined" Class="mt-2" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => _addDirectoryDialogOpen = false)">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="AddDirectory" Disabled="@_isAddingDirectory">Add</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private SystemHealthResponse? _health;
+
+    private string GetInfraUrl(int port)
+    {
+        var baseUri = new Uri(NavigationManager.BaseUri);
+        return $"{baseUri.Scheme}://{baseUri.Host}:{port}";
+    }
+
+    // Directory Watcher state
+    private List<string>? _watchedDirectories;
+    private MangaDirectoryWatcherOptions? _watcherOptions;
+    private int _scanIntervalMinutes = 60;
+    private bool _updatingInterval = false;
+    private bool _scanning = false;
+    private bool _addDirectoryDialogOpen = false;
+    private bool _isAddingDirectory = false;
+    private string _newDirectoryPath = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshHealth();
+        await LoadWatchedDirectories();
+        await LoadWatcherConfig();
+    }
+
+    private async Task RefreshHealth()
+    {
+        try
+        {
+            _health = await Http.GetFromJsonAsync<SystemHealthResponse>("api/admin/system/health");
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Failed to fetch health data: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private Color GetHealthColor(string status) => status == "Healthy" ? Color.Success : Color.Error;
+
+    private async Task ClearCache()
+    {
+        var response = await Http.PostAsync("api/admin/cache/clear", null);
+        if (response.IsSuccessStatusCode)
+        {
+            Snackbar.Add("Cache cleared successfully", Severity.Success);
+            await RefreshHealth();
+        }
+    }
+
+    private async Task StopBus()
+    {
+        await Http.PostAsync("api/admin/queues/stop", null);
+        Snackbar.Add("Message workers stopping...", Severity.Warning);
+    }
+
+    private async Task StartBus()
+    {
+        await Http.PostAsync("api/admin/queues/start", null);
+        Snackbar.Add("Message workers starting...", Severity.Success);
+    }
+
+    // Directory Watcher Methods
+    private async Task LoadWatchedDirectories()
+    {
+        try
+        {
+            _watchedDirectories = await Http.GetFromJsonAsync<List<string>>("api/MangaDirectoryWatcher/directories");
+        }
+        catch
+        {
+            _watchedDirectories = new List<string>();
+        }
+    }
+
+    private async Task LoadWatcherConfig()
+    {
+        try
+        {
+            _watcherOptions = await Http.GetFromJsonAsync<MangaDirectoryWatcherOptions>("api/MangaDirectoryWatcher/config");
+            var interval = await Http.GetFromJsonAsync<int>("api/MangaDirectoryWatcher/interval");
+            _scanIntervalMinutes = interval;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading watcher config: {ex.Message}");
+        }
+    }
+
+    private async Task UpdateScanInterval()
+    {
+        _updatingInterval = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/MangaDirectoryWatcher/interval", new { IntervalMinutes = _scanIntervalMinutes });
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add($"Scan interval updated to {_scanIntervalMinutes} minutes", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add("Failed to update interval", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _updatingInterval = false;
+        }
+    }
+
+    private async Task TriggerScan()
+    {
+        _scanning = true;
+        StateHasChanged();
+        
+        try
+        {
+            var response = await Http.PostAsync("api/MangaDirectoryWatcher/scan", null);
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("Scan started for all watched directories!", Severity.Success);
+            }
+            else
+            {
+                Snackbar.Add($"Failed to start scan: {response.StatusCode}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _scanning = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OpenAddDirectoryDialog()
+    {
+        _newDirectoryPath = "";
+        _addDirectoryDialogOpen = true;
+    }
+
+    private async Task AddDirectory()
+    {
+        if (string.IsNullOrWhiteSpace(_newDirectoryPath))
+        {
+            Snackbar.Add("Please enter a directory path", Severity.Warning);
+            return;
+        }
+
+        _isAddingDirectory = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/MangaDirectoryWatcher/directories",
+                new { DirectoryPath = _newDirectoryPath });
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add($"Added directory: {_newDirectoryPath}", Severity.Success);
+                _addDirectoryDialogOpen = false;
+                StateHasChanged();
+                await LoadWatchedDirectories();
+            }
+            else
+            {
+                var content = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Failed: {content}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _isAddingDirectory = false;
+        }
+    }
+
+    public class SystemHealthResponse
+    {
+        public HealthDetail Database { get; set; } = new();
+        public RedisDetail Redis { get; set; } = new();
+    }
+
+    public class HealthDetail
+    {
+        public string Status { get; set; } = "";
+        public long LatencyMs { get; set; }
+    }
+
+    public class RedisDetail : HealthDetail
+    {
+        public string MemoryUsage { get; set; } = "";
+    }
+
+    public class MangaDirectoryWatcherOptions
+    {
+        public bool ScanOnStartup { get; set; }
+    }
+}
+

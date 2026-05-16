@@ -1,0 +1,113 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@using MangaReaderV3Web.Identity
+@using MangaReaderV3Web.Identity.Models
+@inject IAccountManagement AccountManagement
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+
+<MudContainer MaxWidth="MaxWidth.Small" Class="mt-16">
+    <MudPaper Elevation="4" Class="pa-8">
+        <MudText Typo="Typo.h4" Align="Align.Center" GutterBottom="true">Login</MudText>
+
+        <MudForm @ref="form" @bind-IsValid="@success">
+            <MudTextField T="string" Label="Email" Required="true" RequiredError="Email is required!"
+            @bind-Value="email" For="@(() => email)" OnKeyDown="@OnKeyDown" />
+            <MudTextField T="string" Label="Password" Required="true" RequiredError="Password is required!"
+                InputType="InputType.Password" @bind-Value="password" For="@(() => password)" OnKeyDown="@OnKeyDown" />
+
+            @if (errors.Any())
+            {
+                <MudAlert Severity="Severity.Error" Class="mt-4">
+                    @foreach (var error in errors)
+                    {
+                        <MudText>@error</MudText>
+                    }
+                </MudAlert>
+            }
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" DropShadow="false" OnClick="HandleLogin"
+                Disabled="@loading" Class="mt-6" FullWidth="true">
+                @if (loading)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                    <MudText Class="ms-2">Logging in...</MudText>
+                }
+                else
+                {
+                    <MudText>Login</MudText>
+                }
+            </MudButton>
+
+        </MudForm>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private MudForm form;
+    private bool success;
+    private string email;
+    private string password;
+    private bool loading = false;
+    private string[] errors = Array.Empty<string>();
+
+    private async Task HandleLogin()
+    {
+        await form.Validate();
+        if (!success) return;
+
+        loading = true;
+        errors = Array.Empty<string>();
+
+        var result = await AccountManagement.LoginAsync(email, password);
+
+        if (result.Succeeded)
+        {
+            Snackbar.Add("Login successful!", Severity.Success);
+            Navigation.NavigateTo(GetSafeReturnUrl());
+        }
+        else
+        {
+            errors = result.ErrorList;
+            Snackbar.Add("Login failed.", Severity.Error);
+        }
+
+        loading = false;
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" || e.Key == "NumpadEnter" || e.Key == " ")
+        {
+            await HandleLogin();
+        }
+    }
+
+    private string GetSafeReturnUrl()
+    {
+        var value = ParseReturnUrl(new Uri(Navigation.Uri).Query);
+        // Only follow same-site relative paths to avoid open-redirect.
+        if (!string.IsNullOrEmpty(value) && value.StartsWith('/') && !value.StartsWith("//"))
+        {
+            return value;
+        }
+        return "";
+    }
+
+    private static string? ParseReturnUrl(string query)
+    {
+        if (string.IsNullOrEmpty(query)) return null;
+        if (query.StartsWith('?')) query = query[1..];
+        foreach (var pair in query.Split('&'))
+        {
+            var idx = pair.IndexOf('=');
+            if (idx < 0) continue;
+            var key = Uri.UnescapeDataString(pair[..idx]);
+            if (string.Equals(key, "returnUrl", StringComparison.OrdinalIgnoreCase))
+            {
+                return Uri.UnescapeDataString(pair[(idx + 1)..]);
+            }
+        }
+        return null;
+    }
+}

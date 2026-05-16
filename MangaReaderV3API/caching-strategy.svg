@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <!-- Background -->
+  <rect width="800" height="600" fill="#f8f9fa" rx="10" ry="10" />
+  
+  <!-- Title -->
+  <text x="400" y="30" font-family="Arial" font-size="22" text-anchor="middle" font-weight="bold">MangaReader Caching Strategy</text>
+  
+  <!-- Cache Processing Flow -->
+  <rect x="50" y="70" width="700" height="260" fill="#e3f2fd" rx="10" ry="10" stroke="#90caf9" stroke-width="2" />
+  
+  <!-- Request Start -->
+  <circle cx="150" cy="120" r="25" fill="#007bff" />
+  <text x="150" y="125" font-family="Arial" font-size="14" text-anchor="middle" fill="white">Request</text>
+  
+  <!-- Cache Check -->
+  <rect x="100" y="170" width="100" height="60" fill="#ffffff" rx="5" ry="5" stroke="#007bff" stroke-width="2" />
+  <text x="150" y="195" font-family="Arial" font-size="14" text-anchor="middle">Check Cache</text>
+  <text x="150" y="215" font-family="Arial" font-size="10" text-anchor="middle">GetFromCacheAsync</text>
+  
+  <!-- Cache Decision Diamond -->
+  <polygon points="150,250 190,290 150,330 110,290" fill="#ffffff" stroke="#007bff" stroke-width="2" />
+  <text x="150" y="295" font-family="Arial" font-size="14" text-anchor="middle">Hit?</text>
+  
+  <!-- Return Cache -->
+  <rect x="250" y="260" width="100" height="60" fill="#d1e7dd" rx="5" ry="5" stroke="#20c997" stroke-width="2" />
+  <text x="300" y="285" font-family="Arial" font-size="14" text-anchor="middle">Return</text>
+  <text x="300" y="305" font-family="Arial" font-size="10" text-anchor="middle">Cached Data</text>
+  
+  <!-- Fetch Database -->
+  <rect x="100" y="360" width="100" height="60" fill="#fff3cd" rx="5" ry="5" stroke="#ffc107" stroke-width="2" />
+  <text x="150" y="385" font-family="Arial" font-size="14" text-anchor="middle">Query DB</text>
+  <text x="150" y="405" font-family="Arial" font-size="10" text-anchor="middle">Database Access</text>
+  
+  <!-- Update Cache -->
+  <rect x="100" y="450" width="100" height="60" fill="#ffffff" rx="5" ry="5" stroke="#007bff" stroke-width="2" />
+  <text x="150" y="475" font-family="Arial" font-size="14" text-anchor="middle">Update Cache</text>
+  <text x="150" y="495" font-family="Arial" font-size="10" text-anchor="middle">AddToCacheAsync</text>
+  
+  <!-- Return Response -->
+  <rect x="250" y="450" width="100" height="60" fill="#d1e7dd" rx="5" ry="5" stroke="#20c997" stroke-width="2" />
+  <text x="300" y="475" font-family="Arial" font-size="14" text-anchor="middle">Return</text>
+  <text x="300" y="495" font-family="Arial" font-size="10" text-anchor="middle">Fresh Data</text>
+  
+  <!-- End Points -->
+  <circle cx="400" y="290" r="20" fill="#28a745" />
+  <text x="400" y="295" font-family="Arial" font-size="12" text-anchor="middle" fill="white">End</text>
+  
+  <circle cx="400" y="480" r="20" fill="#28a745" />
+  <text x="400" y="485" font-family="Arial" font-size="12" text-anchor="middle" fill="white">End</text>
+  
+  <!-- Connecting Arrows -->
+  <line x1="150" y1="145" x2="150" y2="170" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="150" y1="230" x2="150" y2="250" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <line x1="190" y1="290" x2="250" y2="290" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="220" y="280" font-family="Arial" font-size="12" text-anchor="middle" fill="#007bff">Yes</text>
+  
+  <line x1="150" y1="330" x2="150" y2="360" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <text x="135" y="345" font-family="Arial" font-size="12" text-anchor="right" fill="#007bff">No</text>
+  
+  <line x1="150" y1="420" x2="150" y2="450" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="200" y1="480" x2="250" y2="480" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <line x1="350" y1="290" x2="380" y2="290" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  <line x1="350" y1="480" x2="380" y2="480" stroke="#333" stroke-width="1.5" marker-end="url(#arrowhead)" />
+  
+  <!-- Cache Types Box -->
+  <rect x="450" y="100" width="250" height="200" fill="#ffffff" rx="5" ry="5" stroke="#6c757d" stroke-width="2" />
+  <text x="575" y="125" font-family="Arial" font-size="16" text-anchor="middle" font-weight="bold">Cache Keys</text>
+  
+  <text x="460" y="155" font-family="Arial" font-size="12" fill="#212529">• manga_{id} - Individual manga</text>
+  <text x="460" y="180" font-family="Arial" font-size="12" fill="#212529">• manga_details_{id} - Manga with navigation properties</text>
+  <text x="460" y="205" font-family="Arial" font-size="12" fill="#212529">• manga_by_tag_{tagId} - Manga collection by tag</text>
+  <text x="460" y="230" font-family="Arial" font-size="12" fill="#212529">• manga_by_author_{authorId} - By author</text>
+  <text x="460" y="255" font-family="Arial" font-size="12" fill="#212529">• manga_by_series_{seriesId} - By series</text>
+  <text x="460" y="280" font-family="Arial" font-size="12" fill="#212529">• manga_by_hash_{fileHash} - By file hash</text>
+  
+  <!-- Cache Invalidation Box -->
+  <rect x="450" y="340" width="250" height="170" fill="#ffffff" rx="5" ry="5" stroke="#6c757d" stroke-width="2" />
+  <text x="575" y="365" font-family="Arial" font-size="16" text-anchor="middle" font-weight="bold">Cache Invalidation</text>
+  
+  <text x="460" y="395" font-family="Arial" font-size="12" fill="#212529">Triggers:</text>
+  <text x="480" y="420" font-family="Arial" font-size="12" fill="#212529">• Create/Update/Delete operations</text>
+  <text x="480" y="445" font-family="Arial" font-size="12" fill="#212529">• Adding/removing relationships</text>
+  <text x="480" y="470" font-family="Arial" font-size="12" fill="#212529">• File system changes</text>
+  <text x="480" y="495" font-family="Arial" font-size="12" fill="#212529">• Manual invalidation via API</text>
+  
+  <!-- Arrow Definition -->
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#333" />
+    </marker>
+  </defs>
+  
+  <!-- Footer -->
+  <text x="400" y="570" font-family="Arial" font-size="14" text-anchor="middle" font-style="italic">Implementation: CacheService with DistributedMemoryCache</text>
+</svg>

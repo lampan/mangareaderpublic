@@ -1,0 +1,181 @@
+@page "{id:int}"
+@model MangaReaderV3Web.Htmx.Pages.Manga.DetailModel
+@{
+    ViewData["Title"] = Model.Manga?.Title ?? "Manga Detail";
+}
+
+@if (Model.Manga is null)
+{
+    <div class="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+        <span class="material-icons text-6xl text-base-content/30">search_off</span>
+        <h1 class="text-2xl font-bold">Manga not found</h1>
+        <a href="~/manga" class="btn btn-primary">Back to Library</a>
+    </div>
+}
+else
+{
+    <div class="flex flex-col lg:flex-row gap-6">
+        <!-- Left: Thumbnail + Actions -->
+        <div class="flex-shrink-0 w-full lg:w-80">
+            <div class="card bg-base-200 shadow-lg">
+                <figure class="thumbnail-container">
+                    <img src="@($"/api/Manga/thumbnail/{Model.Manga.MangaId}")"
+                         alt="@Model.Manga.Title"
+                         fetchpriority="high"
+                         class="max-w-full mx-auto block" />
+                </figure>
+                <div class="card-body p-4 gap-2">
+                    <a href="@Url.Page("/Read", new { id = Model.Manga.MangaId, pageNum = 1 })"
+                       class="btn btn-primary w-full gap-2">
+                        <span class="material-icons">menu_book</span>
+                        Read
+                    </a>
+                    @if (HttpContext.Session.GetString("JwtToken") != null)
+                    {
+                        <button type="button"
+                                class="btn @(Model.IsFavorited ? "btn-error" : "btn-ghost") btn-outline w-full gap-2"
+                                onclick="openFavModal(@Model.Manga.MangaId)"
+                                data-testid="detail-fav-button">
+                            <span class="material-icons">@(Model.IsFavorited ? "favorite" : "favorite_border")</span>
+                            @(Model.IsFavorited ? "Favorited" : "Add to Favorites")
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Metadata -->
+        <div class="flex-1 space-y-4">
+            <h1 class="text-2xl font-bold">@Model.Manga.Title</h1>
+
+            @if (!string.IsNullOrEmpty(Model.Manga.Description))
+            {
+                <p class="text-base-content/70">@Model.Manga.Description</p>
+            }
+
+            <div class="grid grid-cols-2 gap-3 text-sm">
+                @if (Model.Manga.Category != null)
+                {
+                    <div>
+                        <span class="text-base-content/50">Category</span>
+                        <div>@Model.Manga.Category.CategoryName</div>
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(Model.Manga.Language))
+                {
+                    <div>
+                        <span class="text-base-content/50">Language</span>
+                        <div>@Model.Manga.Language</div>
+                    </div>
+                }
+                <div>
+                    <span class="text-base-content/50">Pages</span>
+                    <div>@Model.Manga.TotalPages</div>
+                </div>
+                @if (Model.Manga.Rating.HasValue && Model.Manga.Rating > 0)
+                {
+                    <div>
+                        <span class="text-base-content/50">Rating</span>
+                        <div class="flex items-center gap-1">
+                            <span class="material-icons text-sm text-warning">star</span>
+                            @Model.Manga.Rating.Value.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)
+                        </div>
+                    </div>
+                }
+                <div>
+                    <span class="text-base-content/50">Views</span>
+                    <div>@Model.Manga.ViewCount</div>
+                </div>
+                <div>
+                    <span class="text-base-content/50">Added</span>
+                    <div>@Model.Manga.DateAdded.ToString("MMM d, yyyy")</div>
+                </div>
+            </div>
+
+            <!-- Tags -->
+            @if (Model.Manga.MangaTags.Count > 0)
+            {
+                <div>
+                    <h3 class="text-sm text-base-content/50 mb-2">Tags</h3>
+                    <div class="flex flex-wrap gap-1">
+                        @foreach (var tag in Model.Manga.MangaTags)
+                        {
+                            var tagQuery = string.IsNullOrEmpty(tag.Prefix)
+                                ? $"\"{tag.TagName}\""
+                                : $"{tag.Prefix}:\"{tag.TagName}\"";
+                            <a href="~/manga?search=@Uri.EscapeDataString(tagQuery)"
+                               class="badge badge-sm badge-outline hover:badge-primary transition-colors cursor-pointer">
+                                @if (!string.IsNullOrEmpty(tag.Prefix))
+                                {
+                                    <span class="opacity-60 font-bold mr-0.5">@tag.Prefix:</span>
+                                }
+                                @tag.TagName
+                            </a>
+                        }
+                    </div>
+                </div>
+            }
+
+            <!-- Authors -->
+            @if (Model.Manga.MangaAuthors.Count > 0)
+            {
+                <div>
+                    <h3 class="text-sm text-base-content/50 mb-2">Authors</h3>
+                    <div class="flex flex-wrap gap-1">
+                        @foreach (var author in Model.Manga.MangaAuthors)
+                        {
+                            <a href="~/manga?search=@Uri.EscapeDataString($"author:\"{author.AuthorName}\"")"
+                               class="badge badge-sm badge-secondary badge-outline hover:badge-secondary transition-colors cursor-pointer">
+                                @author.AuthorName
+                            </a>
+                        }
+                    </div>
+                </div>
+            }
+
+            <!-- Artists -->
+            @if (Model.Manga.MangaArtists.Count > 0)
+            {
+                <div>
+                    <h3 class="text-sm text-base-content/50 mb-2">Artists</h3>
+                    <div class="flex flex-wrap gap-1">
+                        @foreach (var artist in Model.Manga.MangaArtists)
+                        {
+                            <a href="~/manga?search=@Uri.EscapeDataString($"artist:\"{artist.ArtistName}\"")"
+                               class="badge badge-sm badge-accent badge-outline hover:badge-accent transition-colors cursor-pointer">
+                                @artist.ArtistName
+                            </a>
+                        }
+                    </div>
+                </div>
+            }
+
+            <!-- Page thumbnails grid -->
+            @if (Model.Manga.TotalPages > 0)
+            {
+                <div>
+                    <h3 class="text-sm text-base-content/50 mb-2">Pages</h3>
+                    <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2">
+                        @for (var i = 1; i <= Math.Min(Model.Manga.TotalPages, 20); i++)
+                        {
+                            var pageNum = i;
+                            <a href="@Url.Page("/Read", new { id = Model.Manga.MangaId, pageNum })"
+                               class="aspect-[2/3] bg-base-300 rounded overflow-hidden hover:ring-2 hover:ring-primary transition-all">
+                                <img src="@($"/api/Manga/{Model.Manga.MangaId}/page/{pageNum}/thumbnail")"
+                                     alt="Page @pageNum"
+                                     loading="lazy"
+                                     class="w-full h-full object-cover" />
+                            </a>
+                        }
+                        @if (Model.Manga.TotalPages > 20)
+                        {
+                            <div class="aspect-[2/3] bg-base-300 rounded flex items-center justify-center text-sm text-base-content/50">
+                                +@(Model.Manga.TotalPages - 20) more
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}

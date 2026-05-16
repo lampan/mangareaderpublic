@@ -1,0 +1,72 @@
+@page
+@model MangaReaderV3Web.Htmx.Pages.ProgressModel
+@{
+    ViewData["Title"] = "Reading Progress";
+}
+
+@if (!Model.IsAuthenticated)
+{
+    <div class="flex flex-col items-center justify-center min-h-[60vh] gap-4 text-base-content/70">
+        <span class="material-icons text-6xl">lock</span>
+        <h1 class="text-2xl font-bold">Sign in to view progress</h1>
+        <a href="~/login" class="btn btn-primary">Login</a>
+    </div>
+}
+else if (Model.Items.Count == 0)
+{
+    <div class="flex flex-col items-center justify-center min-h-[60vh] gap-4 text-base-content/50">
+        <span class="material-icons text-6xl">auto_stories</span>
+        <h1 class="text-2xl font-bold">No reading progress yet</h1>
+        <a href="~/manga" class="btn btn-primary mt-2">Browse Library</a>
+    </div>
+}
+else
+{
+    <div class="mb-4">
+        <h1 class="text-2xl font-bold">Reading Progress</h1>
+        <p class="text-sm text-base-content/60">Resume from where you left off.</p>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+        @foreach (var item in Model.Items)
+        {
+            <article class="card bg-base-200 shadow-md">
+                <figure class="thumbnail-container">
+                    <a href="@Url.Page("/Read", new { id = item.MangaId, pageNum = Math.Max(1, item.CurrentPage) })"
+                       class="block w-full h-full">
+                        <img src="@($"/api/Manga/thumbnail/{item.MangaId}")"
+                             alt="@item.MangaTitle"
+                             loading="lazy"
+                             class="bg-base-300" />
+                    </a>
+                </figure>
+                <div class="card-body p-3 gap-2">
+                    <h2 class="card-title text-sm leading-tight">@item.MangaTitle</h2>
+                    <div class="text-xs text-base-content/70">
+                        Page @item.CurrentPage / @item.TotalPages
+                    </div>
+                    <progress class="progress progress-primary w-full"
+                              value="@Math.Clamp(item.ProgressPercent, 0, 100)"
+                              max="100"></progress>
+                    <div class="text-xs text-base-content/60">
+                        @Math.Round(item.ProgressPercent, 1)%
+                        @if (item.LastReadAt.HasValue)
+                        {
+                            <span> • @item.LastReadAt.Value.ToLocalTime().ToString("g")</span>
+                        }
+                    </div>
+                    <div class="card-actions justify-end">
+                        <a href="@Url.Page("/Read", new { id = item.MangaId, pageNum = Math.Max(1, item.CurrentPage) })"
+                           class="btn btn-primary btn-sm">
+                            Resume
+                        </a>
+                        <a href="@Url.Page("/Manga/Detail", new { id = item.MangaId })"
+                           class="btn btn-ghost btn-sm">
+                            Details
+                        </a>
+                    </div>
+                </div>
+            </article>
+        }
+    </div>
+}

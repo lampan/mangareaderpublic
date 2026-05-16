@@ -1,0 +1,168 @@
+@using MangaReaderV3Web.Generated
+@using MudBlazor
+@using System.Linq
+@inject IFavoritesClient FavoritesClient
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            <MudIcon Icon="@Icons.Material.Filled.Favorite" Class="mr-3 mb-n1" />
+            Add to Favorites
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <div class="d-flex justify-center pa-4">
+                <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+            </div>
+        }
+        else
+        {
+            <div class="d-flex align-center justify-space-between mb-2">
+                <MudText Typo="Typo.subtitle1">Select List</MudText>
+                <MudButton StartIcon="@(_isCreatingNew ? Icons.Material.Filled.Close : Icons.Material.Filled.Add)"
+                    OnClick="ToggleCreateNew" Color="@(_isCreatingNew ? Color.Error : Color.Primary)" Size="Size.Small">
+                    @(_isCreatingNew ? "Cancel" : "New List")
+                </MudButton>
+            </div>
+
+            @if (_isCreatingNew)
+            {
+                <div class="d-flex gap-2 align-center mb-4 px-2">
+                    <MudTextField @bind-Value="_newCategoryName" Placeholder="List Name" Variant="Variant.Outlined"
+                        Margin="Margin.Dense" Immediate="true"
+                        OnKeyDown="@(async (args) => { if (args.Key == "Enter") await CreateCategory(); })" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" OnClick="CreateCategory"
+                        Disabled="@string.IsNullOrWhiteSpace(_newCategoryName)" />
+                </div>
+            }
+
+            @if (!_categories.Any() && !_isCreatingNew)
+            {
+                <MudAlert Severity="Severity.Info" Class="mb-2">
+                    You don't have any favorite lists yet. Click "New List" to create one.
+                </MudAlert>
+            }
+            else if (_categories.Any())
+            {
+                <MudList T="int" SelectedValue="@_selectedCategoryId" SelectedValueChanged="OnCategorySelected"
+                    Class="overflow-y-auto" Style="max-height: 300px;">
+                    @foreach (var category in _categories)
+                    {
+                        var isAdded = IsAlreadyInList(category.Name);
+                        <MudListItem Text="@category.Name" Value="@category.FavoriteCategoryId"
+                            Icon="@(isAdded ? Icons.Material.Filled.Favorite : Icons.Material.Filled.List)"
+                            IconColor="@(isAdded ? Color.Error : Color.Default)" />
+                    }
+                </MudList>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Cancel</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="Submit"
+            Disabled="@(_selectedCategoryId == 0 || _loading)">Add</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public int MangaId { get; set; }
+    [Parameter] public List<string> ExistingCategories { get; set; } = new();
+
+    private List<FavoriteCategoryDto> _categories = new();
+    private int _selectedCategoryId;
+    private bool _loading = true;
+    private bool _isCreatingNew = false;
+    private string _newCategoryName = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategories();
+    }
+
+    private async Task LoadCategories()
+    {
+        try
+        {
+            var result = await FavoritesClient.GetCategoriesAsync();
+            _categories = result.ToList();
+
+            // If we have categories and none selected, select the first one NOT in existing
+            if (_categories.Any() && _selectedCategoryId == 0)
+            {
+                var firstNotAdded = _categories.FirstOrDefault(c => !ExistingCategories.Contains(c.Name));
+                _selectedCategoryId = (firstNotAdded ?? _categories.First()).FavoriteCategoryId;
+            }
+        }
+        catch (ApiException ex)
+        {
+            if (ex.StatusCode == 401)
+            {
+                Snackbar.Add("You must be logged in to manage favorites.", Severity.Error);
+                MudDialog.Cancel();
+            }
+            else
+            {
+                Snackbar.Add($"Error loading categories: {ex.Message}", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error loading categories: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OnCategorySelected(int categoryId)
+    {
+        _selectedCategoryId = categoryId;
+    }
+
+    private void ToggleCreateNew()
+    {
+        _isCreatingNew = !_isCreatingNew;
+        if (!_isCreatingNew) _newCategoryName = "";
+    }
+
+    private async Task CreateCategory()
+    {
+        if (string.IsNullOrWhiteSpace(_newCategoryName)) return;
+
+        try
+        {
+            var newCategory = await FavoritesClient.CreateCategoryAsync(_newCategoryName);
+            await LoadCategories();
+
+            // Auto-select the new category
+            _selectedCategoryId = newCategory.FavoriteCategoryId;
+
+            // Reset UI
+            _isCreatingNew = false;
+            _newCategoryName = "";
+            Snackbar.Add($"Created list '{newCategory.Name}'", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error creating list: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private bool IsAlreadyInList(string categoryName) => ExistingCategories.Contains(categoryName);
+
+    private void Submit()
+    {
+        var selectedCategory = _categories.FirstOrDefault(c => c.FavoriteCategoryId == _selectedCategoryId);
+        if (selectedCategory != null)
+        {
+            MudDialog.Close(DialogResult.Ok(selectedCategory.Name));
+        }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

@@ -1,0 +1,169 @@
+erDiagram
+    Manga {
+        int MangaId PK
+        string Title
+        string Description
+        string Publisher
+        List_string Parodies
+        DateTimeOffset PublicationDate
+        string ThumbnailPath
+        string FilePath
+        string FileHash
+        long FileSize
+        DateTimeOffset DateAdded
+        DateTimeOffset DateUpdated
+        DateTimeOffset DateRead
+        DateTimeOffset DateCompleted
+        int Rating
+        string Status
+        string Source
+        string SourceId
+        string SourceUrl
+        string URL
+        int TotalPages
+        string ExternalUrl
+        string Language
+        List_string Characters
+        DateTimeOffset ThumbnailLastModified
+        List_string Locations
+        int ViewCount
+        int SearchCount
+        DateTimeOffset LastViewed
+        DateTimeOffset LastSearched
+    }
+
+    MangaPage {
+        int MangaPageId PK
+        int MangaId FK
+        string PageImagePath
+        string ThumbnailImagePath
+        int PageNumber
+    }
+
+    Tag {
+        int TagId PK
+        string TagName
+        string Description
+        string Prefix
+    }
+
+    MangaTag {
+        int MangaTagId PK
+        int MangaId FK
+        int TagId FK
+    }
+
+    Author {
+        int AuthorId PK
+        string Name
+        string Description
+    }
+
+    MangaAuthor {
+        int MangaAuthorId PK
+        int MangaId FK
+        int AuthorId FK
+    }
+
+    Artist {
+        int ArtistId PK
+        string Name
+        string Description
+    }
+
+    MangaArtist {
+        int MangaId FK
+        int ArtistId FK
+    }
+
+    Series {
+        int SeriesId PK
+        string Name
+    }
+
+    MangaSeries {
+        int MangaId FK
+        int SeriesId FK
+    }
+
+    Event {
+        int EventId PK
+        string Name
+        string Description
+    }
+
+    MangaEvent {
+        int MangaId FK
+        int EventId FK
+    }
+
+    Group {
+        int Id PK
+        string Name
+    }
+
+    MangaGroup {
+        int MangaId FK
+        int GroupId FK
+    }
+
+    Magazine {
+        int MagazineId PK
+        string Name
+        string Description
+    }
+
+    MangaMagazine {
+        int MangaId FK
+        int MagazineId FK
+    }
+
+    User {
+        string Id PK
+        string UserName
+        string Email
+    }
+
+    FavoriteCategory {
+        int FavoriteCategoryId PK
+        string UserId FK
+        string Name
+    }
+
+    Favorite {
+        int FavoriteId PK
+        int FavoriteCategoryId FK
+        string UserId FK
+        int MangaId FK
+        DateTimeOffset DateAdded
+        DateTimeOffset DateUpdated
+    }
+
+    Category {
+        int CategoryId PK
+        string CategoryName
+        string Description
+        int ParentCategoryId FK
+    }
+
+    Manga ||--o{ MangaPage : "has"
+    Manga ||--o{ MangaTag : "categorized by"
+    MangaTag }o--|| Tag : "references"
+    Manga ||--o{ MangaAuthor : "written by"
+    MangaAuthor }o--|| Author : "references"
+    Manga ||--o{ MangaArtist : "illustrated by"
+    MangaArtist }o--|| Artist : "references"
+    Manga ||--o{ MangaSeries : "belongs to"
+    MangaSeries }o--|| Series : "references"
+    Manga ||--o{ MangaEvent : "featured in"
+    MangaEvent }o--|| Event : "references"
+    Manga ||--o{ MangaGroup : "published by"
+    MangaGroup }o--|| Group : "references"
+    Manga ||--o{ MangaMagazine : "published in"
+    MangaMagazine }o--|| Magazine : "references"
+    User ||--o{ FavoriteCategory : "owns"
+    User ||--o{ Favorite : "likes"
+    FavoriteCategory ||--o{ Favorite : "contains"
+    Favorite }o--|| Manga : "references"
+    Manga }o--|| Category : "belongs to"
+    Category ||--o{ Category : "has subcategories"

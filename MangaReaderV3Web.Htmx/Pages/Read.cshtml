@@ -1,0 +1,315 @@
+@page "{id:int}/{pageNum:int}"
+@model MangaReaderV3Web.Htmx.Pages.ReadModel
+@{
+    ViewData["Title"] = "Reader";
+    Layout = null; // Full-screen reader, no layout
+
+    var readerPathAndQuery = HttpContext.Request.Path + HttpContext.Request.QueryString;
+    var readerStrippedPath = readerPathAndQuery.ToString();
+    if (readerStrippedPath.StartsWith("/htmx", StringComparison.OrdinalIgnoreCase))
+        readerStrippedPath = readerStrippedPath["/htmx".Length..];
+    if (string.IsNullOrEmpty(readerStrippedPath)) readerStrippedPath = "/manga";
+}
+<!DOCTYPE html>
+<html lang="en" data-theme="mangadark">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@Model.Title - Reader</title>
+    <link rel="stylesheet" href="~/css/site.min.css" asp-append-version="true" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
+    <script src="~/lib/htmx.min.js" asp-append-version="true"></script>
+    <style>
+        html, body {
+            margin: 0;
+            height: 100%;
+        }
+
+        .reader-body {
+            overflow: hidden;
+            user-select: none;
+            height: 100%;
+        }
+
+        .reader-shell {
+            position: relative;
+            height: 100vh;
+            height: 100dvh;
+            background: #000;
+            color: var(--color-base-content);
+        }
+
+        .reader-topbar,
+        .reader-bottombar {
+            position: absolute;
+            left: 0;
+            right: 0;
+            display: flex;
+            align-items: center;
+            gap: .5rem;
+            padding: .5rem .75rem;
+            background: color-mix(in srgb, var(--color-base-200) var(--reader-ui-opacity, 88%), transparent);
+            backdrop-filter: blur(6px);
+            z-index: 20;
+        }
+
+        .reader-topbar { top: 0; }
+        .reader-bottombar { bottom: 0; }
+
+        .reader-title-wrap {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .reader-title {
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .reader-counter {
+            font-size: .8rem;
+            opacity: .75;
+        }
+
+        .reader-main {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: auto;
+            background: #000;
+        }
+
+        .reader-page-image {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        .reader-main.fit-width .reader-page-image {
+            width: 100%;
+            height: auto;
+            max-width: none;
+            max-height: none;
+        }
+
+        .reader-main.fit-height .reader-page-image {
+            height: 100%;
+            width: auto;
+            max-width: none;
+            max-height: none;
+        }
+
+        .reader-main.original .reader-page-image {
+            max-width: none;
+            max-height: none;
+            width: auto;
+            height: auto;
+        }
+
+        .reader-shell.bg-theme .reader-main { background: var(--color-base-100); }
+        .reader-shell.bg-white .reader-main { background: #fff; }
+        .reader-shell.bg-black .reader-main { background: #000; }
+
+        .reader-zone {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            border: 0;
+            background: transparent;
+            z-index: 15;
+            cursor: pointer;
+        }
+
+        .reader-zone-left,
+        .reader-zone-right {
+            width: 40%;
+        }
+
+        .reader-zone-left { left: 0; }
+        .reader-zone-right { right: 0; }
+        .reader-zone-mid { left: 40%; width: 20%; }
+
+        .reader-loader {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 18;
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body class="reader-body bg-black min-h-screen">
+    <div class="reader-shell">
+        <header class="reader-topbar">
+            <button id="reader-fullscreen-btn" class="btn btn-ghost btn-sm btn-square" aria-label="Fullscreen" data-testid="reader-fullscreen-btn">
+                <span class="material-icons">fullscreen</span>
+            </button>
+            <a href="@Url.Page("/Manga/Detail", new { id = Model.Id })" class="btn btn-ghost btn-sm btn-square" aria-label="Back to details">
+                <span class="material-icons">arrow_back</span>
+            </a>
+            <a href="@Url.Page("/Manga/Index")" class="btn btn-ghost btn-sm btn-square" aria-label="Library">
+                <span class="material-icons">home</span>
+            </a>
+            <div class="dropdown">
+                <div tabindex="0" role="button" class="btn btn-ghost btn-sm btn-square tooltip tooltip-bottom" data-tip="Switch version" data-testid="reader-switch-version-btn">
+                    <span class="material-icons">swap_horiz</span>
+                </div>
+                <ul tabindex="0" class="dropdown-content menu bg-base-300 rounded-box z-50 w-52 p-2 shadow-xl">
+                    <li><a href="@readerStrippedPath" class="flex gap-2"><span class="material-icons text-sm">web</span> Classic (Blazor WASM)</a></li>
+                    <li><a href="/new@(readerStrippedPath)" class="flex gap-2"><span class="material-icons text-sm">auto_awesome</span> New (Blazor Web)</a></li>
+                    <li class="disabled"><a class="flex gap-2 text-primary"><span class="material-icons text-sm">bolt</span> HTMX (Current)</a></li>
+                </ul>
+            </div>
+            @if (Model.PrevChapter is not null)
+            {
+                <a href="@Url.Page("/Read", new { id = Model.PrevChapter.MangaId, pageNum = 1 })"
+                   class="btn btn-ghost btn-sm btn-square"
+                   title="@($"Previous chapter: {Model.PrevChapter.ChapterNumber} - {Model.PrevChapter.ChapterTitle ?? Model.PrevChapter.MangaTitle}")"
+                   aria-label="Previous chapter"
+                   data-testid="reader-prev-chapter-btn">
+                    <span class="material-icons">skip_previous</span>
+                </a>
+            }
+            @if (Model.NextChapter is not null)
+            {
+                <a href="@Url.Page("/Read", new { id = Model.NextChapter.MangaId, pageNum = 1 })"
+                   class="btn btn-ghost btn-sm btn-square"
+                   title="@($"Next chapter: {Model.NextChapter.ChapterNumber} - {Model.NextChapter.ChapterTitle ?? Model.NextChapter.MangaTitle}")"
+                   aria-label="Next chapter"
+                   data-testid="reader-next-chapter-btn">
+                    <span class="material-icons">skip_next</span>
+                </a>
+            }
+            <div class="reader-title-wrap">
+                <div class="reader-title">@Model.Title</div>
+                <div class="reader-counter" id="reader-counter-top">Page @Model.CurrentPage of @Model.TotalPages</div>
+            </div>
+            @if (HttpContext.Session.GetString("JwtToken") != null)
+            {
+                <button type="button"
+                        class="btn btn-ghost btn-sm btn-square"
+                        onclick="openFavModal(@Model.Id)"
+                        aria-label="@(Model.IsFavorited ? "Favorited" : "Add to favorites")"
+                        data-testid="reader-fav-btn">
+                    <span class="material-icons @(Model.IsFavorited ? "text-error" : "")">
+                        @(Model.IsFavorited ? "favorite" : "favorite_border")
+                    </span>
+                </button>
+            }
+            <button id="reader-settings-btn" class="btn btn-ghost btn-sm btn-square" aria-label="Reader settings" data-testid="reader-settings-btn">
+                <span class="material-icons">settings</span>
+            </button>
+        </header>
+
+        <main class="reader-main" id="reader-main">
+            <div class="reader-loader hidden" id="reader-loader">
+                <span class="loading loading-spinner loading-lg text-primary"></span>
+            </div>
+            <img id="reader-image"
+                 src="@Model.CurrentPageImageUrl"
+                 alt="Page @Model.CurrentPage"
+                 class="reader-page-image" />
+
+            <button id="zone-left" class="reader-zone reader-zone-left" type="button" aria-label="Previous page"></button>
+            <button id="zone-mid" class="reader-zone reader-zone-mid" type="button" aria-label="Toggle UI"></button>
+            <button id="zone-right" class="reader-zone reader-zone-right" type="button" aria-label="Next page"></button>
+        </main>
+
+        <footer class="reader-bottombar" id="reader-bottombar">
+            <div class="reader-counter reader-counter-bottom" id="reader-counter-bottom">@Model.CurrentPage / @Model.TotalPages</div>
+            <input id="reader-page-slider" type="range" min="1" max="@Model.TotalPages" value="@Model.CurrentPage" class="range range-primary w-full max-w-md" />
+            <button id="reader-direction-btn" class="btn btn-ghost btn-sm" type="button" title="Toggle reading direction" data-testid="reader-direction-btn"></button>
+        </footer>
+    </div>
+
+    <!-- Favorites modal -->
+    <dialog id="fav-modal" class="modal">
+        <div class="modal-box bg-base-200 max-w-sm" id="fav-modal-content">
+            <div class="flex justify-center py-8">
+                <span class="loading loading-spinner loading-md"></span>
+            </div>
+        </div>
+        <form method="dialog" class="modal-backdrop">
+            <button>close</button>
+        </form>
+    </dialog>
+
+    <dialog id="reader-settings" class="modal">
+        <div class="modal-box bg-base-200 max-w-lg">
+            <h3 class="font-bold text-lg mb-3">Reader Settings</h3>
+            <div class="space-y-3">
+                <label class="label cursor-pointer">
+                    <span class="label-text">Reading direction: Right to Left</span>
+                    <input id="setting-rtl" type="checkbox" class="toggle toggle-primary" />
+                </label>
+                <label class="label cursor-pointer">
+                    <span class="label-text">Invert click zones</span>
+                    <input id="setting-invert-zones" type="checkbox" class="toggle toggle-primary" />
+                </label>
+                <label class="label cursor-pointer">
+                    <span class="label-text">Enable wheel page turn</span>
+                    <input id="setting-wheel-enable" type="checkbox" class="toggle toggle-primary" />
+                </label>
+                <label class="form-control">
+                    <span class="label-text mb-1">Wheel boundary ticks before page turn</span>
+                    <input id="setting-wheel-threshold" type="number" min="1" max="20" class="input input-bordered w-full" />
+                </label>
+                <label class="form-control">
+                    <span class="label-text mb-1">Image fit</span>
+                    <select id="setting-fit-mode" class="select select-bordered w-full">
+                        <option value="contain">Contain (default)</option>
+                        <option value="fit-width">Fit width</option>
+                        <option value="fit-height">Fit height</option>
+                        <option value="original">Original size</option>
+                    </select>
+                </label>
+                <label class="form-control">
+                    <span class="label-text mb-1">Background</span>
+                    <select id="setting-background" class="select select-bordered w-full">
+                        <option value="black">Black</option>
+                        <option value="theme">Theme</option>
+                        <option value="white">White</option>
+                    </select>
+                </label>
+                <label class="form-control">
+                    <span class="label-text mb-1">UI overlay opacity (<span id="setting-ui-opacity-label">88</span>%)</span>
+                    <input id="setting-ui-opacity" type="range" min="20" max="100" step="5" value="88" class="range range-secondary" />
+                </label>
+            </div>
+            <div class="modal-action">
+                <button id="reader-settings-close" type="button" class="btn">Close</button>
+            </div>
+        </div>
+        <form method="dialog" class="modal-backdrop">
+            <button>close</button>
+        </form>
+    </dialog>
+
+    <script src="~/js/htmx-reader.js" asp-append-version="true"></script>
+    <script>
+        var _favBaseUrl = '@Url.Page("/Favorites")';
+        function openFavModal(mangaId) {
+            document.getElementById('fav-modal-content').innerHTML =
+                '<div class="flex justify-center py-8"><span class="loading loading-spinner loading-md"></span></div>';
+            document.getElementById('fav-modal').showModal();
+            htmx.ajax('GET', _favBaseUrl + '?handler=Modal&mangaId=' + mangaId,
+                { target: '#fav-modal-content', swap: 'innerHTML' });
+        }
+
+        window.htmxReader.init({
+            mangaId: @Model.Id,
+            page: @Model.CurrentPage,
+            totalPages: @Model.TotalPages,
+            title: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.Title)),
+            pageImageUrlPrefix: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.PageImageUrlPrefix)),
+            canSyncProgress: @((HttpContext.Session.GetString("JwtToken") is not null).ToString().ToLowerInvariant())
+        });
+    </script>
+</body>
+</html>

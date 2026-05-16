@@ -1,0 +1,493 @@
+@page "/admin/backup"
+@using System.IO
+@using System.Text.Json
+@using System.Net.Http.Headers
+@using Microsoft.AspNetCore.SignalR.Client
+@attribute [Authorize(Roles = "Admin")]
+@inject HttpClient Http
+@inject ISnackbar Snackbar
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+@implements IAsyncDisposable
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <MudText Typo="Typo.h4" Class="mb-4">Backup Management</MudText>
+
+    @if (_isProgressVisible)
+    {
+        <MudPaper Class="pa-4 mb-4" Elevation="3">
+            <MudText Typo="Typo.h6" GutterBottom="true">Operation in Progress</MudText>
+            <MudText Typo="Typo.body2" Class="mb-2">@_progressMessage</MudText>
+            <MudProgressLinear Color="Color.Primary" Value="@_progressPercent" Striped="true" Size="Size.Large" Class="my-3">
+                <MudText Typo="Typo.subtitle1" Color="Color.Dark">
+                    <b>@_progressPercent%</b>
+                </MudText>
+            </MudProgressLinear>
+        </MudPaper>
+    }
+
+    <MudGrid>
+        <!-- Create Backup Section -->
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="4" Class="pa-4 rounded-lg">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudIcon Icon="@Icons.Material.Filled.CloudDownload" Color="Color.Primary" Size="Size.Large" />
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Create Backup</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Export database to JSON</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2">
+                        Create a full backup of your manga database including all relationships (tags, artists, characters, series, etc.).
+                        The backup will be downloaded as a JSON file.
+                    </MudText>
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                        OnClick="CreateBackup" Disabled="@_creatingBackup"
+                        StartIcon="@Icons.Material.Filled.Backup">
+                        @if (_creatingBackup)
+                        {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <text>Queued...</text>
+                        }
+                        else
+                        {
+                            <text>Create & Download Backup</text>
+                        }
+                    </MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+
+        <!-- Restore Backup Section -->
+        <MudItem xs="12" md="6">
+            <MudCard Elevation="4" Class="pa-4 rounded-lg">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudIcon Icon="@Icons.Material.Filled.CloudUpload" Color="Color.Success" Size="Size.Large" />
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Restore Backup</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Import from current format</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Class="mb-4">
+                        Restore manga data from a backup file created by this application.
+                        Existing manga (matched by file path) will be skipped.
+                    </MudText>
+                    <MudFileUpload T="IBrowserFile" Accept=".json" FilesChanged="OnRestoreFileSelected" MaximumFileCount="1">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Success"
+                                StartIcon="@Icons.Material.Filled.AttachFile">
+                                @(_restoreFile == null ? "Select Backup File" : _restoreFile.Name)
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton Variant="Variant.Filled" Color="Color.Success"
+                        OnClick="RestoreBackup" Disabled="@(_restoreFile == null || _restoringBackup)"
+                        StartIcon="@Icons.Material.Filled.Restore">
+                        @if (_restoringBackup)
+                        {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <text>Queued...</text>
+                        }
+                        else
+                        {
+                            <text>Restore Backup</text>
+                        }
+                    </MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+
+        <!-- Import Old Backup Section -->
+        <MudItem xs="12">
+            <MudCard Elevation="4" Class="pa-4 rounded-lg">
+                <MudCardHeader>
+                    <CardHeaderAvatar>
+                        <MudIcon Icon="@Icons.Material.Filled.History" Color="Color.Warning" Size="Size.Large" />
+                    </CardHeaderAvatar>
+                    <CardHeaderContent>
+                        <MudText Typo="Typo.h6">Import Old Backup (Legacy Format)</MudText>
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">Import from LANraragi/legacy format</MudText>
+                    </CardHeaderContent>
+                </MudCardHeader>
+                <MudCardContent>
+                    <MudText Typo="Typo.body2" Class="mb-4">
+                        Import manga metadata from an old backup format (arcid, filename, tags, title).
+                        Manga will be matched by filename and updated with tags including artists, characters, series, groups, etc.
+                    </MudText>
+                    <MudAlert Severity="Severity.Info" Class="mb-4">
+                        <MudText Typo="Typo.body2">
+                            <strong>Expected format:</strong> JSON array with objects containing:
+                            <code>arcid</code>, <code>filename</code>, <code>tags</code> (comma-separated key:value), <code>title</code>
+                        </MudText>
+                    </MudAlert>
+                    <MudFileUpload T="IBrowserFile" Accept=".json" FilesChanged="OnImportFileSelected" MaximumFileCount="1">
+                        <ActivatorContent>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Warning"
+                                StartIcon="@Icons.Material.Filled.AttachFile">
+                                @(_importFile == null ? "Select Legacy Backup File" : _importFile.Name)
+                            </MudButton>
+                        </ActivatorContent>
+                    </MudFileUpload>
+                </MudCardContent>
+                <MudCardActions>
+                    <MudButton Variant="Variant.Filled" Color="Color.Warning"
+                        OnClick="ImportOldBackup" Disabled="@(_importFile == null || _importingBackup)"
+                        StartIcon="@Icons.Material.Filled.Upload">
+                        @if (_importingBackup)
+                        {
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" Class="mr-2" />
+                            <text>Queued...</text>
+                        }
+                        else
+                        {
+                            <text>Import Old Backup</text>
+                        }
+                    </MudButton>
+                </MudCardActions>
+            </MudCard>
+        </MudItem>
+
+        <!-- Results Section -->
+        @if (_lastResult != null)
+        {
+                <MudItem xs="12">
+                    <MudCard Elevation="4" Class="pa-4 rounded-lg">
+                        <MudCardHeader>
+                            <CardHeaderAvatar>
+                                <MudIcon Icon="@(_lastResult.Success ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Error)"
+                                    Color="@(_lastResult.Success ? Color.Success : Color.Error)" Size="Size.Large" />
+                            </CardHeaderAvatar>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.h6">Last Operation Result</MudText>
+                            </CardHeaderContent>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudText Typo="Typo.body1" Class="mb-2">@_lastResult.Message</MudText>
+                            <MudGrid>
+                                <MudItem xs="4">
+                                    <MudText Typo="Typo.body2" Color="Color.Success">
+                                        <MudIcon Icon="@Icons.Material.Filled.Check" Size="Size.Small" />
+                                        Processed: @_lastResult.ProcessedCount
+                                    </MudText>
+                                </MudItem>
+                                <MudItem xs="4">
+                                    <MudText Typo="Typo.body2" Color="Color.Warning">
+                                        <MudIcon Icon="@Icons.Material.Filled.SkipNext" Size="Size.Small" />
+                                        Skipped: @_lastResult.SkippedCount
+                                    </MudText>
+                                </MudItem>
+                                <MudItem xs="4">
+                                    <MudText Typo="Typo.body2" Color="Color.Error">
+                                        <MudIcon Icon="@Icons.Material.Filled.Error" Size="Size.Small" />
+                                        Errors: @_lastResult.ErrorCount
+                                    </MudText>
+                                </MudItem>
+                            </MudGrid>
+                        @if (_lastResult.Errors?.Count > 0)
+                        {
+                                    <MudExpansionPanels Class="mt-4">
+                                        <MudExpansionPanel Text="View Errors">
+                                            <MudList T="string" Dense="true">
+                                        @foreach (var error in _lastResult.Errors.Take(20))
+                                        {
+                                                        <MudListItem>
+                                                            <MudText Typo="Typo.caption" Color="Color.Error">@error</MudText>
+                                                        </MudListItem>
+                                        }
+                                        @if (_lastResult.Errors.Count > 20)
+                                        {
+                                                        <MudListItem>
+                                                            <MudText Typo="Typo.caption">... and @(_lastResult.Errors.Count - 20) more errors</MudText>
+                                                        </MudListItem>
+                                        }
+                                            </MudList>
+                                        </MudExpansionPanel>
+                                    </MudExpansionPanels>
+                        }
+                        </MudCardContent>
+                    </MudCard>
+                </MudItem>
+        }
+    </MudGrid>
+</MudContainer>
+
+@code {
+    private bool _isProgressVisible = false;
+    private int _progressPercent = 0;
+    private string _progressMessage = "Starting...";
+    private HubConnection? _hubConnection;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(NavigationManager.ToAbsoluteUri("/api/hub/notifications"), options =>
+            {
+                options.AccessTokenProvider = async () =>
+                {
+                    try { return await JSRuntime.InvokeAsync<string>("localStorage.getItem", "authToken"); }
+                    catch { return null; }
+                };
+            })
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hubConnection.On<int, string>("BackupProgress", (percent, message) =>
+        {
+            _isProgressVisible = true;
+            _progressPercent = percent;
+            _progressMessage = message;
+            
+            if (percent >= 100)
+            {
+                // We'll let the specific completion handlers hide the progress bar
+            }
+            
+            InvokeAsync(StateHasChanged);
+        });
+
+        _hubConnection.On<CreateBackupResponse>("BackupCompleted", async (response) =>
+        {
+            _creatingBackup = false;
+            _isProgressVisible = false;
+
+            if (response.Success)
+            {
+                Snackbar.Add("Backup created successfully! Starting download...", Severity.Success);
+                var baseUri = NavigationManager.BaseUri.TrimEnd('/');
+                var downloadUrl = $"{baseUri}/api/backup/download?filePath={Uri.EscapeDataString(response.FilePath)}";
+                var filename = Path.GetFileName(response.FilePath);
+
+                try
+                {
+                    await JSRuntime.InvokeVoidAsync("downloadFileWithAuth", downloadUrl, filename);
+                }
+                catch (Exception ex)
+                {
+                    Snackbar.Add($"Download failed: {ex.Message}", Severity.Error);
+                }
+            }
+            else
+            {
+                Snackbar.Add($"Backup failed: {response.Message}", Severity.Error);
+            }
+
+            await InvokeAsync(StateHasChanged);
+        });
+
+        _hubConnection.On<BackupResult>("RestoreCompleted", (result) =>
+        {
+            _restoringBackup = false;
+            _isProgressVisible = false;
+            _lastResult = result;
+            
+            Snackbar.Add(result.Message, result.Success ? Severity.Success : Severity.Error);
+            InvokeAsync(StateHasChanged);
+        });
+
+        _hubConnection.On<BackupResult>("ImportCompleted", (result) =>
+        {
+            _importingBackup = false;
+            _isProgressVisible = false;
+            _lastResult = result;
+
+            Snackbar.Add(result.Message, result.Success ? Severity.Success : Severity.Error);
+            InvokeAsync(StateHasChanged);
+        });
+
+        try
+        {
+            await _hubConnection.StartAsync();
+        }
+        catch (Exception ex)
+        {
+            // SignalR connection is optional - backup operations will still work
+            // but real-time progress updates won't be available
+            Console.WriteLine($"SignalR connection failed (progress updates unavailable): {ex.Message}");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hubConnection is not null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+    }
+
+    private bool _creatingBackup = false;
+    private bool _restoringBackup = false;
+    private bool _importingBackup = false;
+
+    private IBrowserFile? _restoreFile;
+    private IBrowserFile? _importFile;
+
+    private BackupResult? _lastResult;
+
+    private void OnRestoreFileSelected(IBrowserFile file)
+    {
+        _restoreFile = file;
+    }
+
+    private void OnImportFileSelected(IBrowserFile file)
+    {
+        _importFile = file;
+    }
+
+    private async Task CreateBackup()
+    {
+        _creatingBackup = true;
+        StateHasChanged();
+
+        try
+        {
+            var response = await Http.PostAsync("api/backup/create", null);
+
+            if (response.IsSuccessStatusCode)
+            {
+                // We wait for SignalR to tell us it's done
+                Snackbar.Add("Backup creation queued. Please wait...", Severity.Info);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Failed to queue backup: {error}", Severity.Error);
+                _creatingBackup = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+            _creatingBackup = false;
+        }
+    }
+
+    private async Task<string?> UploadFile(IBrowserFile file)
+    {
+        using var content = new MultipartFormDataContent();
+        // Increase limit to 1GB to match backend/nginx
+        using var fileStream = file.OpenReadStream(maxAllowedSize: 1024L * 1024 * 1024); // 1GB
+        using var memoryStream = new MemoryStream();
+        await fileStream.CopyToAsync(memoryStream);
+        memoryStream.Position = 0;
+
+        var fileContent = new ByteArrayContent(memoryStream.ToArray());
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        content.Add(fileContent, "file", file.Name);
+
+        var response = await Http.PostAsync("api/backup/upload-temp", content);
+
+        if (response.IsSuccessStatusCode)
+        {
+            return await response.Content.ReadAsStringAsync();
+        }
+
+        var error = await response.Content.ReadAsStringAsync();
+        Snackbar.Add($"Failed to upload file: {error}", Severity.Error);
+        return null;
+    }
+
+    private async Task RestoreBackup()
+    {
+        if (_restoreFile == null) return;
+
+        _restoringBackup = true;
+        StateHasChanged();
+
+        try
+        {
+            // Upload file first
+            var tempPath = await UploadFile(_restoreFile);
+            if (tempPath == null)
+            {
+                _restoringBackup = false;
+                return;
+            }
+
+            // Now call restore with the temp path
+            var request = new { FilePath = tempPath };
+            var response = await Http.PostAsJsonAsync("api/backup/restore", request);
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("Backup restore queued. Please wait...", Severity.Info);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Failed to queue restore: {error}", Severity.Error);
+                _restoringBackup = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+            _restoringBackup = false;
+        }
+    }
+
+    private async Task ImportOldBackup()
+    {
+        if (_importFile == null) return;
+
+        _importingBackup = true;
+        StateHasChanged();
+
+        try
+        {
+            // Upload file first
+            var tempPath = await UploadFile(_importFile);
+            if (tempPath == null)
+            {
+                _importingBackup = false;
+                return;
+            }
+
+            // Now call import with the temp path
+            var request = new { FilePath = tempPath };
+            var response = await Http.PostAsJsonAsync("api/backup/import-old", request);
+
+            if (response.IsSuccessStatusCode)
+            {
+                Snackbar.Add("Old backup import queued. Please wait...", Severity.Info);
+            }
+            else
+            {
+                var error = await response.Content.ReadAsStringAsync();
+                Snackbar.Add($"Failed to queue import: {error}", Severity.Error);
+                _importingBackup = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error: {ex.Message}", Severity.Error);
+            _importingBackup = false;
+        }
+    }
+
+    public class CreateBackupResponse
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; } = string.Empty;
+        public string FilePath { get; set; } = string.Empty;
+    }
+
+    public class BackupResult
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; } = string.Empty;
+        public int ProcessedCount { get; set; }
+        public int SkippedCount { get; set; }
+        public int ErrorCount { get; set; }
+        public List<string>? Errors { get; set; }
+    }
+}

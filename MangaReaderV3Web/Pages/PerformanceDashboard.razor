@@ -1,0 +1,251 @@
+@page "/performance"
+@using MangaReaderV3Web.Generated
+@using MudBlazor
+@inject IPerformanceClient PerformanceClient
+@inject ISnackbar Snackbar
+@implements IDisposable
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-8">
+    <MudText Typo="Typo.h3" GutterBottom="true">System Performance</MudText>
+
+    @if (_loading && _metrics == null)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" Class="my-7" />
+    }
+    else
+    {
+        <MudGrid>
+            <!-- Summary Stats -->
+            <MudItem xs="12" sm="6" md="3">
+                <MudPaper Class="pa-4" Style="height:100px;">
+                    <MudText Typo="Typo.h6">Total Operations</MudText>
+                    <MudText Typo="Typo.h4">@_totalOperations</MudText>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudPaper Class="pa-4" Style="height:100px;">
+                    <MudText Typo="Typo.h6">Active Metrics</MudText>
+                    <MudText Typo="Typo.h4">@(_metrics?.Count ?? 0)</MudText>
+                    </MudPaper>
+                </MudItem>
+
+                <!-- Refresh Control -->
+                <MudItem xs="12">
+                    <MudStack Row="true" AlignItems="AlignItems.Center">
+                        <MudSwitch @bind-Value="_autoRefresh" Color="Color.Primary" Label="Auto-Refresh (30s)" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="RefreshDataAsync"
+                            Disabled="_loading">
+                            Refresh Now
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" OnClick="ResetMetricsAsync">
+                            Reset All Metrics
+                        </MudButton>
+                    </MudStack>
+                </MudItem>
+
+                <!-- HTTP Performance -->
+                <MudItem xs="12" md="6">
+                    <MudCard Elevation="2">
+                        <MudCardHeader>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.h5">HTTP Endpoint Performance (ms)</MudText>
+                            </CardHeaderContent>
+                            <CardHeaderActions>
+                                <MudIcon Icon="@Icons.Material.Filled.Http" Color="Color.Primary" />
+                            </CardHeaderActions>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudTable Items="@GetHttpMetrics()" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm"
+                                FixedHeader="true" Height="300px">
+                                <HeaderContent>
+                                    <MudTh>Endpoint</MudTh>
+                                    <MudTh>Last (ms)</MudTh>
+                                    <MudTh>Avg (ms)</MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd DataLabel="Endpoint">@context.Key.Replace("HTTP_", "")</MudTd>
+                                    <MudTd DataLabel="Last">@context.Value.LastValue</MudTd>
+                                    <MudTd DataLabel="Avg">@context.Value.AverageTime.ToString("F1")</MudTd>
+                                </RowTemplate>
+                            </MudTable>
+                        </MudCardContent>
+                    </MudCard>
+                </MudItem>
+
+                <!-- Database Performance -->
+                <MudItem xs="12" md="6">
+                    <MudCard Elevation="2">
+                        <MudCardHeader>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.h5">Database Operation Performance (ms)</MudText>
+                            </CardHeaderContent>
+                            <CardHeaderActions>
+                                <MudIcon Icon="@Icons.Material.Filled.Storage" Color="Color.Secondary" />
+                            </CardHeaderActions>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudTable Items="@GetDatabaseMetrics()" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm"
+                                FixedHeader="true" Height="300px">
+                                <HeaderContent>
+                                    <MudTh>Operation</MudTh>
+                                    <MudTh>Count</MudTh>
+                                    <MudTh>Avg (ms)</MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd DataLabel="Operation">@context.Key.Replace("Database_", "")</MudTd>
+                                    <MudTd DataLabel="Count">@context.Value.Count</MudTd>
+                                    <MudTd DataLabel="Avg">@context.Value.AverageTime.ToString("F1")</MudTd>
+                                </RowTemplate>
+                            </MudTable>
+                        </MudCardContent>
+                    </MudCard>
+                </MudItem>
+
+                <!-- Queue Performance -->
+                <MudItem xs="12">
+                    <MudCard Elevation="2">
+                        <MudCardHeader>
+                            <CardHeaderContent>
+                                <MudText Typo="Typo.h5">Queue Processing Performance</MudText>
+                            </CardHeaderContent>
+                            <CardHeaderActions>
+                                <MudIcon Icon="@Icons.Material.Filled.Queue" Color="Color.Info" />
+                            </CardHeaderActions>
+                        </MudCardHeader>
+                        <MudCardContent>
+                            <MudTable Items="@GetQueueMetrics()" Dense="true" Hover="true" Breakpoint="Breakpoint.Sm">
+                                <HeaderContent>
+                                    <MudTh>Message Type</MudTh>
+                                    <MudTh>Count</MudTh>
+                                    <MudTh>Avg (ms)</MudTh>
+                                    <MudTh>Min</MudTh>
+                                    <MudTh>Max</MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd DataLabel="Message Type">@context.Key.Replace("QueueProcessing_", "")</MudTd>
+                                    <MudTd DataLabel="Count">@context.Value.Count</MudTd>
+                                    <MudTd DataLabel="Avg">@context.Value.AverageTime.ToString("F1")</MudTd>
+                                    <MudTd DataLabel="Min">@context.Value.MinTime</MudTd>
+                                    <MudTd DataLabel="Max">@context.Value.MaxTime</MudTd>
+                                </RowTemplate>
+                            </MudTable>
+                        </MudCardContent>
+                    </MudCard>
+                </MudItem>
+            </MudGrid>
+    }
+</MudContainer>
+
+@code {
+    private IDictionary<string, long>? _metrics;
+    private IDictionary<string, OperationStatistics>? _stats;
+    private long _totalOperations;
+    private bool _loading = true;
+    private bool _autoRefresh = false;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource _cts = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshDataAsync();
+        _ = RunAutoRefreshLoop();
+    }
+
+    private async Task RefreshDataAsync()
+    {
+        try
+        {
+            _loading = true;
+            _metrics = await PerformanceClient.GetMetricsAsync(_cts.Token);
+            _stats = await PerformanceClient.GetStatisticsAsync(_cts.Token);
+            _totalOperations = await PerformanceClient.GetTotalOperationsAsync(_cts.Token);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error refreshing metrics: {ex.Message}", Severity.Error);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task ResetMetricsAsync()
+    {
+        try
+        {
+            await PerformanceClient.ResetMetricsAsync(_cts.Token);
+            Snackbar.Add("Metrics reset successfully", Severity.Success);
+            await RefreshDataAsync();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Error resetting metrics: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private async Task RunAutoRefreshLoop()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        while (await _timer.WaitForNextTickAsync(_cts.Token))
+        {
+            if (_autoRefresh && !_loading)
+            {
+                await RefreshDataAsync();
+                StateHasChanged();
+            }
+        }
+    }
+
+    private IEnumerable<KeyValuePair<string, DisplayMetric>> GetHttpMetrics()
+    {
+        if (_stats == null || _metrics == null) return Enumerable.Empty<KeyValuePair<string, DisplayMetric>>();
+
+        return _stats
+        .Where(s => s.Key.StartsWith("HTTP_") && !s.Key.Contains("TotalRequestTime"))
+        .Select(s => new KeyValuePair<string, DisplayMetric>(s.Key, new DisplayMetric
+            {
+                Count = s.Value.Count,
+                AverageTime = s.Value.Count > 0 ? (double)s.Value.TotalTime / s.Value.Count : 0,
+                LastValue = _metrics.TryGetValue(s.Key, out var val) ? val : 0
+            }))
+        .OrderByDescending(m => m.Value.AverageTime);
+    }
+
+    private IEnumerable<KeyValuePair<string, DisplayMetric>> GetDatabaseMetrics()
+    {
+        if (_stats == null) return Enumerable.Empty<KeyValuePair<string, DisplayMetric>>();
+
+        return _stats
+        .Where(s => s.Key.StartsWith("Database_"))
+        .Select(s => new KeyValuePair<string, DisplayMetric>(s.Key, new DisplayMetric
+            {
+                Count = s.Value.Count,
+                AverageTime = s.Value.Count > 0 ? (double)s.Value.TotalTime / s.Value.Count : 0
+            }))
+        .OrderByDescending(m => m.Value.Count);
+    }
+
+    private IEnumerable<KeyValuePair<string, OperationStatistics>> GetQueueMetrics()
+    {
+        if (_stats == null) return Enumerable.Empty<KeyValuePair<string, OperationStatistics>>();
+
+        return _stats
+        .Where(s => s.Key.StartsWith("QueueProcessing_"))
+        .OrderByDescending(m => m.Value.Count);
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+        _timer?.Dispose();
+    }
+
+    private class DisplayMetric
+    {
+        public long Count { get; set; }
+        public double AverageTime { get; set; }
+        public long LastValue { get; set; }
+    }
+}
